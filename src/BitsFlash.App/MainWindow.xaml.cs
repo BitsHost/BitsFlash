@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using System.Security.Principal;
 using System.Windows;
 using BitsFlash.Core;
 using BitsFlash.Windows;
@@ -27,6 +28,11 @@ public partial class MainWindow : Window
         {
             await LoadCatalogAsync();
             await RefreshDrivesAsync();
+
+            if (!IsRunningAsAdministrator())
+            {
+                Log("BitsFlash is not running as administrator. Download and verification work, but USB writing will be blocked.");
+            }
         }
         catch (Exception ex)
         {
@@ -124,6 +130,14 @@ public partial class MainWindow : Window
 
     private async void WriteButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!IsRunningAsAdministrator())
+        {
+            const string message = "USB writing needs administrator permission. Close BitsFlash and run it as administrator before writing.";
+            Log(message);
+            MessageBox.Show(this, message, "Administrator required", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         if (_downloadedImagePath is null)
         {
             MessageBox.Show(this, "Download and verify an ISO before writing.", "BitsFlash", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -155,11 +169,11 @@ public partial class MainWindow : Window
 
         try
         {
-            Log($"Writing {_downloadedImagePath} to {drive.DevicePath}");
+            Log($"Writing and verifying {_downloadedImagePath} to {drive.DevicePath}");
             var writeProgress = new Progress<double>(value => WriteProgressBar.Value = value * 100);
             await _imageWriter.WriteImageAsync(_downloadedImagePath, drive, writeProgress);
             WriteProgressBar.Value = 100;
-            Log("USB write complete.");
+            Log("USB write and verification complete.");
         }
         catch (Exception ex)
         {
@@ -183,5 +197,12 @@ public partial class MainWindow : Window
     {
         StatusTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
         StatusTextBox.ScrollToEnd();
+    }
+
+    private static bool IsRunningAsAdministrator()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        var principal = new WindowsPrincipal(identity);
+        return principal.IsInRole(WindowsBuiltInRole.Administrator);
     }
 }
