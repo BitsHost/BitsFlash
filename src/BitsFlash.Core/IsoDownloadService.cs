@@ -17,8 +17,7 @@ public sealed class IsoDownloadService
     {
         Directory.CreateDirectory(downloadDirectory);
 
-        var fileName = Path.GetFileName(new Uri(image.Url).LocalPath);
-        var destinationPath = Path.Combine(downloadDirectory, fileName);
+        var destinationPath = GetDownloadPath(image, downloadDirectory);
 
         using var response = await _httpClient.GetAsync(
             image.Url,
@@ -47,5 +46,11 @@ public sealed class IsoDownloadService
         }
 
         return destinationPath;
+    }
+
+    public string GetDownloadPath(IsoImageEntry image, string downloadDirectory)
+    {
+        var fileName = Path.GetFileName(new Uri(image.Url).LocalPath);
+        return Path.Combine(downloadDirectory, fileName);
     }
 }

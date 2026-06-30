@@ -1,8 +1,34 @@
 <Window x:Class="BitsFlash.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="BitsFlash" Height="620" Width="860" MinHeight="560" MinWidth="760"
-        Loaded="Window_Loaded">
+        Title="BitsFlash" Height="680" Width="940" MinHeight="620" MinWidth="820"
+        Loaded="Window_Loaded"
+        Background="#F4F7FB">
+    <Window.Resources>
+        <Style TargetType="GroupBox">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#D9E2EF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="14" />
+            <Setter Property="Margin" Value="0,0,0,14" />
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="Background" Value="#2563EB" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderBrush" Value="#1D4ED8" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Height" Value="32" />
+        </Style>
+        <Style TargetType="ProgressBar">
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Foreground" Value="#22C55E" />
+        </Style>
+    </Window.Resources>
+
     <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -12,16 +38,33 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Margin="0,0,0,20">
-            <TextBlock Text="BitsFlash" FontSize="30" FontWeight="SemiBold" />
-            <TextBlock Text="Verified Linux ISO downloader and USB flasher MVP" Foreground="#666" FontSize="14" />
-        </StackPanel>
+        <Border Grid.Row="0" CornerRadius="18" Background="#0F172A" Padding="22" Margin="0,0,0,18">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
 
-        <GroupBox Grid.Row="1" Header="1. Choose Linux ISO" Padding="12" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="BitsFlash" FontSize="34" FontWeight="SemiBold" Foreground="White" />
+                    <TextBlock Text="Verified Linux ISO downloader and USB flasher" Foreground="#BFD7FF" FontSize="14" />
+                </StackPanel>
+
+                <Border Grid.Column="1" CornerRadius="14" Background="#1E293B" Padding="14,10" VerticalAlignment="Center">
+                    <StackPanel>
+                        <TextBlock Text="Catalog" Foreground="#93C5FD" FontSize="12" />
+                        <TextBlock x:Name="CatalogStatusTextBlock" Text="Loading..." Foreground="White" FontWeight="SemiBold" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <GroupBox Grid.Row="1" Header="1. Choose Linux ISO">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
@@ -35,12 +78,14 @@
                     <ComboBox x:Name="ImageComboBox" DisplayMemberPath="Name" />
                 </StackPanel>
 
-                <Button Grid.Column="2" x:Name="DownloadButton" Content="Download + Verify" Width="150" Height="32"
+                <Button Grid.Column="2" x:Name="RefreshCatalogButton" Content="Refresh Catalog" Width="140"
+                        Margin="0,0,12,0" VerticalAlignment="Bottom" Click="RefreshCatalogButton_Click" />
+                <Button Grid.Column="3" x:Name="DownloadButton" Content="Get / Verify ISO" Width="155"
                         VerticalAlignment="Bottom" Click="DownloadButton_Click" />
             </Grid>
         </GroupBox>
 
-        <GroupBox Grid.Row="2" Header="2. Choose USB Drive" Padding="12" Margin="0,0,0,14">
+        <GroupBox Grid.Row="2" Header="2. Choose USB Drive">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -49,14 +94,14 @@
                 </Grid.ColumnDefinitions>
 
                 <ComboBox x:Name="DriveComboBox" DisplayMemberPath="DisplayName" Margin="0,0,12,0" />
-                <Button Grid.Column="1" x:Name="RefreshDrivesButton" Content="Refresh" Width="100" Height="32"
+                <Button Grid.Column="1" x:Name="RefreshDrivesButton" Content="Refresh" Width="100"
                         Margin="0,0,12,0" Click="RefreshDrivesButton_Click" />
-                <Button Grid.Column="2" x:Name="WriteButton" Content="Write USB" Width="120" Height="32"
+                <Button Grid.Column="2" x:Name="WriteButton" Content="Write USB" Width="120" Background="#DC2626" BorderBrush="#B91C1C"
                         Click="WriteButton_Click" />
             </Grid>
         </GroupBox>
 
-        <GroupBox Grid.Row="3" Header="Progress" Padding="12" Margin="0,0,0,14">
+        <GroupBox Grid.Row="3" Header="Progress">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -68,16 +113,17 @@
                 </Grid.ColumnDefinitions>
 
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Download" VerticalAlignment="Center" />
-                <ProgressBar Grid.Row="0" Grid.Column="1" x:Name="DownloadProgressBar" Height="18" Minimum="0" Maximum="100" />
+                <ProgressBar Grid.Row="0" Grid.Column="1" x:Name="DownloadProgressBar" Minimum="0" Maximum="100" />
 
                 <TextBlock Grid.Row="1" Grid.Column="0" Text="Write" Margin="0,10,0,0" VerticalAlignment="Center" />
-                <ProgressBar Grid.Row="1" Grid.Column="1" x:Name="WriteProgressBar" Height="18" Minimum="0" Maximum="100" Margin="0,10,0,0" />
+                <ProgressBar Grid.Row="1" Grid.Column="1" x:Name="WriteProgressBar" Minimum="0" Maximum="100" Margin="0,10,0,0" />
             </Grid>
         </GroupBox>
 
-        <GroupBox Grid.Row="4" Header="Log" Padding="12">
+        <GroupBox Grid.Row="4" Header="Log">
             <TextBox x:Name="StatusTextBox" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                     FontFamily="Consolas" FontSize="12" />
+                     FontFamily="Consolas" FontSize="12" Background="#0B1220" Foreground="#D6E4FF"
+                     BorderBrush="#1E293B" Padding="10" />
         </GroupBox>
     </Grid>
 </Window>

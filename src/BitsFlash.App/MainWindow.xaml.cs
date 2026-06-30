@@ -9,16 +9,25 @@ namespace BitsFlash.App;
 
 public partial class MainWindow : Window
 {
-    private readonly CatalogLoader _catalogLoader = new();
+    private const string RemoteCatalogUrl = "https://raw.githubusercontent.com/BitsHost/BitsFlash/master/catalog/os-catalog.json";
+
     private readonly HashVerifier _hashVerifier = new();
-    private readonly IsoDownloadService _downloadService = new(new HttpClient());
+    private readonly HttpClient _httpClient = new();
+    private readonly CatalogRefreshService _catalogRefreshService;
+    private readonly IsoDownloadService _downloadService;
     private readonly IUsbDriveScanner _driveScanner = new WindowsUsbDriveScanner();
     private readonly IImageWriter _imageWriter = new WindowsRawImageWriter();
 
     private string? _downloadedImagePath;
+    private string DownloadDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "BitsFlash",
+        "downloads");
 
     public MainWindow()
     {
+        _catalogRefreshService = new CatalogRefreshService(_httpClient);
+        _downloadService = new IsoDownloadService(_httpClient);
         InitializeComponent();
     }
 
@@ -42,12 +51,29 @@ public partial class MainWindow : Window
 
     private async Task LoadCatalogAsync()
     {
-        var catalogPath = Path.Combine(AppContext.BaseDirectory, "catalog", "os-catalog.json");
-        var catalog = await _catalogLoader.LoadAsync(catalogPath);
+        SetBusy(true);
+        try
+        {
+            var bundledCatalogPath = Path.Combine(AppContext.BaseDirectory, "catalog", "os-catalog.json");
+            var cacheCatalogPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "BitsFlash",
+                "catalog",
+                "os-catalog.json");
 
-        OsComboBox.ItemsSource = catalog.OperatingSystems;
-        OsComboBox.SelectedIndex = catalog.OperatingSystems.Count > 0 ? 0 : -1;
-        Log($"Loaded catalog with {catalog.OperatingSystems.Count} operating systems.");
+            var result = await _catalogRefreshService.LoadBestCatalogAsync(
+                bundledCatalogPath,
+                cacheCatalogPath,
+                RemoteCatalogUrl);
+
+            DisplayCatalog(result.Catalog);
+            CatalogStatusTextBlock.Text = $"{result.Source}: {CountImages(result.Catalog)} images";
+            Log(result.Message);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
     private async Task RefreshDrivesAsync()
@@ -87,6 +113,19 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void RefreshCatalogButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await LoadCatalogAsync();
+        }
+        catch (Exception ex)
+        {
+            Log($"Catalog refresh failed: {ex.Message}");
+            MessageBox.Show(this, ex.Message, "Catalog refresh failed", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private async void DownloadButton_Click(object sender, RoutedEventArgs e)
     {
         if (ImageComboBox.SelectedItem is not IsoImageEntry image)
@@ -100,22 +139,40 @@ public partial class MainWindow : Window
 
         try
         {
-            var downloadDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "BitsFlash",
-                "downloads");
+            var imagePath = _downloadService.GetDownloadPath(image, DownloadDirectory);
 
-            Log($"Downloading {image.Name} from {image.Url}");
-            var downloadProgress = new Progress<double>(value => DownloadProgressBar.Value = value * 100);
-            var imagePath = await _downloadService.DownloadAsync(image, downloadDirectory, downloadProgress);
+            if (File.Exists(imagePath))
+            {
+                Log($"Found cached ISO: {imagePath}");
+                Log("Verifying cached SHA256 before reuse...");
+            }
+            else
+            {
+                Log($"Downloading {image.Name} from {image.Url}");
+                var downloadProgress = new Progress<double>(value => DownloadProgressBar.Value = value * 100);
+                imagePath = await _downloadService.DownloadAsync(image, DownloadDirectory, downloadProgress);
+                Log("Download complete. Verifying SHA256...");
+            }
 
-            Log("Download complete. Verifying SHA256...");
             var verifyProgress = new Progress<double>(value => DownloadProgressBar.Value = value * 100);
-            await _hashVerifier.VerifySha256Async(imagePath, image.Sha256, verifyProgress);
+            try
+            {
+                await _hashVerifier.VerifySha256Async(imagePath, image.Sha256, verifyProgress);
+            }
+            catch
+            {
+                if (File.Exists(imagePath))
+                {
+                    File.Delete(imagePath);
+                    Log("Cached ISO failed verification and was deleted.");
+                }
+
+                throw;
+            }
 
             _downloadedImagePath = imagePath;
             DownloadProgressBar.Value = 100;
-            Log($"Verified image: {imagePath}");
+            Log($"ISO ready: {imagePath}");
         }
         catch (Exception ex)
         {
@@ -189,8 +246,21 @@ public partial class MainWindow : Window
     private void SetBusy(bool isBusy)
     {
         DownloadButton.IsEnabled = !isBusy;
+        RefreshCatalogButton.IsEnabled = !isBusy;
         RefreshDrivesButton.IsEnabled = !isBusy;
         WriteButton.IsEnabled = !isBusy;
+    }
+
+    private void DisplayCatalog(IsoCatalog catalog)
+    {
+        OsComboBox.ItemsSource = catalog.OperatingSystems;
+        OsComboBox.SelectedIndex = catalog.OperatingSystems.Count > 0 ? 0 : -1;
+        Log($"Loaded catalog with {catalog.OperatingSystems.Count} operating systems and {CountImages(catalog)} images.");
+    }
+
+    private static int CountImages(IsoCatalog catalog)
+    {
+        return catalog.OperatingSystems.Sum(os => os.Images.Count);
     }
 
     private void Log(string message)

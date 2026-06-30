@@ -55,7 +55,7 @@ public sealed class WindowsRawImageWriter : IImageWriter
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not open the target physical drive. Run BitsFlash as administrator.");
             }
 
-            await using var target = new FileStream(handle, FileAccess.Write, bufferSize: 1024 * 1024, isAsync: true);
+            using var target = new FileStream(handle, FileAccess.Write, bufferSize: 1024 * 1024, isAsync: false);
             await using var source = File.OpenRead(imagePath);
 
             var buffer = new byte[1024 * 1024];
@@ -64,12 +64,13 @@ public sealed class WindowsRawImageWriter : IImageWriter
 
             while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
             {
-                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                target.Write(buffer, 0, read);
                 totalWritten += read;
                 progress?.Report((double)totalWritten / imageInfo.Length * 0.5);
             }
 
-            await target.FlushAsync(cancellationToken);
+            target.Flush();
         }
 
         await VerifyWrittenImageAsync(imagePath, targetDrive, imageInfo.Length, progress, cancellationToken);
@@ -162,7 +163,7 @@ public sealed class WindowsRawImageWriter : IImageWriter
         }
 
         await using var image = File.OpenRead(imagePath);
-        await using var device = new FileStream(handle, FileAccess.Read, bufferSize: 1024 * 1024, isAsync: true);
+        using var device = new FileStream(handle, FileAccess.Read, bufferSize: 1024 * 1024, isAsync: false);
 
         var imageBuffer = new byte[1024 * 1024];
         var deviceBuffer = new byte[1024 * 1024];
@@ -171,7 +172,8 @@ public sealed class WindowsRawImageWriter : IImageWriter
         while (totalVerified < imageLength)
         {
             var expectedRead = await image.ReadAsync(imageBuffer, cancellationToken);
-            var actualRead = await device.ReadAsync(deviceBuffer.AsMemory(0, expectedRead), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            var actualRead = device.Read(deviceBuffer, 0, expectedRead);
 
             if (expectedRead != actualRead)
             {
