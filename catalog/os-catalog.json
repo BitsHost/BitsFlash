@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1.0",
+  "operatingSystems": [
+    {
+      "id": "ubuntu",
+      "name": "Ubuntu",
+      "homepage": "https://ubuntu.com/download",
+      "images": [
+        {
+          "id": "ubuntu-24.04.4-desktop-amd64",
+          "name": "Ubuntu Desktop 24.04.4 LTS",
+          "version": "24.04.4 LTS",
+          "architecture": "amd64",
+          "url": "https://releases.ubuntu.com/24.04/ubuntu-24.04.4-desktop-amd64.iso",
+          "sha256": "3a4c9877b483ab46d7c3fbe165a0db275e1ae3cfe56a5657e5a47c2f99a99d1e",
+          "sizeBytes": 0,
+          "isHybridIso": true,
+          "notes": "Official Ubuntu release image; checksum from releases.ubuntu.com SHA256SUMS."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BitsFlash.App", "src\BitsFlash.App\BitsFlash.App.csproj", "{A9161780-6F1D-4626-8A15-38DB042020E0}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BitsFlash.Core", "src\BitsFlash.Core\BitsFlash.Core.csproj", "{54F4907E-B6B4-42E0-A803-8697E46F1E1B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BitsFlash.Windows", "src\BitsFlash.Windows\BitsFlash.Windows.csproj", "{56933AA7-2113-4B24-AEBF-8B7A29F160B1}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BitsFlash.Core.Tests", "tests\BitsFlash.Core.Tests\BitsFlash.Core.Tests.csproj", "{2F0FDF16-F853-43C1-9731-42F3D3D5F344}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A9161780-6F1D-4626-8A15-38DB042020E0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A9161780-6F1D-4626-8A15-38DB042020E0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A9161780-6F1D-4626-8A15-38DB042020E0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A9161780-6F1D-4626-8A15-38DB042020E0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{54F4907E-B6B4-42E0-A803-8697E46F1E1B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{54F4907E-B6B4-42E0-A803-8697E46F1E1B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{54F4907E-B6B4-42E0-A803-8697E46F1E1B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{54F4907E-B6B4-42E0-A803-8697E46F1E1B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{56933AA7-2113-4B24-AEBF-8B7A29F160B1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{56933AA7-2113-4B24-AEBF-8B7A29F160B1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{56933AA7-2113-4B24-AEBF-8B7A29F160B1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{56933AA7-2113-4B24-AEBF-8B7A29F160B1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2F0FDF16-F853-43C1-9731-42F3D3D5F344}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2F0FDF16-F853-43C1-9731-42F3D3D5F344}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2F0FDF16-F853-43C1-9731-42F3D3D5F344}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2F0FDF16-F853-43C1-9731-42F3D3D5F344}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
