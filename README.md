@@ -4,13 +4,28 @@ BitsFlash is a Windows-first MVP for downloading verified Linux hybrid ISOs and 
 
 ## MVP Scope
 
-- Built-in Linux ISO catalog.
+- Built-in Linux ISO catalog with repo-side update script.
 - Startup catalog refresh from the BitsFlash remote catalog, cached under the user's local app data.
 - Download selected ISO from the official release URL, or reuse a previously downloaded local copy.
 - Verify SHA256 before writing.
 - Detect removable USB drive candidates on Windows.
-- Require explicit destructive confirmation.
+- Require typing `ERASE` before destructive USB writes.
 - Lock/dismount mounted USB volumes, write the ISO byte-for-byte, then verify the written bytes.
+- Persist session logs under `%LocalAppData%\\BitsFlash\\logs`.
+
+## Release Build
+
+Publish a portable zip and optionally build the Inno Setup installer:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
+```
+
+Update the catalog from official checksum sources:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\update-catalog.ps1
+```
 
 ## Test A Portable Build
 

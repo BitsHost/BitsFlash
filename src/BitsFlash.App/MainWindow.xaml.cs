@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net.Http;
+using System.Reflection;
 using System.Security.Principal;
 using System.Windows;
 using BitsFlash.Core;
@@ -15,10 +16,12 @@ public partial class MainWindow : Window
     private readonly HttpClient _httpClient = new();
     private readonly CatalogRefreshService _catalogRefreshService;
     private readonly IsoDownloadService _downloadService;
+    private readonly SessionLogService _sessionLog = new();
     private readonly IUsbDriveScanner _driveScanner = new WindowsUsbDriveScanner();
     private readonly IImageWriter _imageWriter = new WindowsRawImageWriter();
 
     private string? _downloadedImagePath;
+    private IsoImageEntry? _selectedImage;
     private string DownloadDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "BitsFlash",
@@ -29,12 +32,16 @@ public partial class MainWindow : Window
         _catalogRefreshService = new CatalogRefreshService(_httpClient);
         _downloadService = new IsoDownloadService(_httpClient);
         InitializeComponent();
+        Title = AppInfo.WindowTitle;
+        VersionTextBlock.Text = $"Verified Linux ISO downloader and USB flasher · v{GetAppVersion()}";
+        Icon = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/assets/BitsFlash.ico"));
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         try
         {
+            Log($"Session log: {_sessionLog.SessionLogPath}");
             await LoadCatalogAsync();
             await RefreshDrivesAsync();
 
@@ -69,6 +76,11 @@ public partial class MainWindow : Window
             DisplayCatalog(result.Catalog);
             CatalogStatusTextBlock.Text = $"{result.Source}: {CountImages(result.Catalog)} images";
             Log(result.Message);
+            _sessionLog.Event("Catalog", result.Message, new Dictionary<string, string>
+            {
+                ["source"] = result.Source.ToString(),
+                ["images"] = CountImages(result.Catalog).ToString()
+            });
         }
         finally
         {
@@ -85,6 +97,7 @@ public partial class MainWindow : Window
             DriveComboBox.ItemsSource = drives;
             DriveComboBox.SelectedIndex = drives.Count > 0 ? 0 : -1;
             Log($"Detected {drives.Count} removable drive candidate(s).");
+            _sessionLog.Event("Drives", $"Detected {drives.Count} removable drive candidate(s).");
         }
         finally
         {
@@ -110,6 +123,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Log($"Drive refresh failed: {ex.Message}");
+            _sessionLog.Error($"Drive refresh failed: {ex.Message}");
         }
     }
 
@@ -122,6 +136,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             Log($"Catalog refresh failed: {ex.Message}");
+            _sessionLog.Error($"Catalog refresh failed: {ex.Message}");
             MessageBox.Show(this, ex.Message, "Catalog refresh failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -140,8 +155,9 @@ public partial class MainWindow : Window
         try
         {
             var imagePath = _downloadService.GetDownloadPath(image, DownloadDirectory);
+            var usedCache = File.Exists(imagePath);
 
-            if (File.Exists(imagePath))
+            if (usedCache)
             {
                 Log($"Found cached ISO: {imagePath}");
                 Log("Verifying cached SHA256 before reuse...");
@@ -165,18 +181,28 @@ public partial class MainWindow : Window
                 {
                     File.Delete(imagePath);
                     Log("Cached ISO failed verification and was deleted.");
+                    _sessionLog.Warn("Cached ISO failed verification and was deleted.");
                 }
 
                 throw;
             }
 
             _downloadedImagePath = imagePath;
+            _selectedImage = image;
             DownloadProgressBar.Value = 100;
             Log($"ISO ready: {imagePath}");
+            _sessionLog.Event("ISO", "ISO ready", new Dictionary<string, string>
+            {
+                ["name"] = image.Name,
+                ["path"] = imagePath,
+                ["cached"] = usedCache.ToString(),
+                ["sha256"] = image.Sha256
+            });
         }
         catch (Exception ex)
         {
             Log($"Download or verification failed: {ex.Message}");
+            _sessionLog.Error($"Download or verification failed: {ex.Message}");
             MessageBox.Show(this, ex.Message, "Download failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
@@ -191,11 +217,12 @@ public partial class MainWindow : Window
         {
             const string message = "USB writing needs administrator permission. Close BitsFlash and run it as administrator before writing.";
             Log(message);
+            _sessionLog.Warn(message);
             MessageBox.Show(this, message, "Administrator required", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
-        if (_downloadedImagePath is null)
+        if (_downloadedImagePath is null || _selectedImage is null)
         {
             MessageBox.Show(this, "Download and verify an ISO before writing.", "BitsFlash", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
@@ -207,17 +234,15 @@ public partial class MainWindow : Window
             return;
         }
 
-        var confirmation = MessageBox.Show(
-            this,
-            $"This will erase {drive.DisplayName}.\n\nTarget: {drive.DevicePath}\n\nContinue?",
-            "Confirm destructive USB write",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No);
+        var confirmationDialog = new WriteConfirmationDialog(drive, _downloadedImagePath)
+        {
+            Owner = this
+        };
 
-        if (confirmation != MessageBoxResult.Yes)
+        if (confirmationDialog.ShowDialog() != true || !confirmationDialog.Confirmed)
         {
             Log("USB write cancelled by user.");
+            _sessionLog.Info("USB write cancelled by user.");
             return;
         }
 
@@ -227,14 +252,28 @@ public partial class MainWindow : Window
         try
         {
             Log($"Writing and verifying {_downloadedImagePath} to {drive.DevicePath}");
+            _sessionLog.Event("Write", "Started", new Dictionary<string, string>
+            {
+                ["image"] = _selectedImage.Name,
+                ["imagePath"] = _downloadedImagePath,
+                ["target"] = drive.DevicePath,
+                ["drive"] = drive.DisplayName
+            });
+
             var writeProgress = new Progress<double>(value => WriteProgressBar.Value = value * 100);
             await _imageWriter.WriteImageAsync(_downloadedImagePath, drive, writeProgress);
             WriteProgressBar.Value = 100;
             Log("USB write and verification complete.");
+            _sessionLog.Event("Write", "Completed successfully", new Dictionary<string, string>
+            {
+                ["image"] = _selectedImage.Name,
+                ["target"] = drive.DevicePath
+            });
         }
         catch (Exception ex)
         {
             Log($"USB write failed: {ex.Message}");
+            _sessionLog.Error($"USB write failed: {ex.Message}");
             MessageBox.Show(this, ex.Message, "Write failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
@@ -267,6 +306,7 @@ public partial class MainWindow : Window
     {
         StatusTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
         StatusTextBox.ScrollToEnd();
+        _sessionLog.Info(message);
     }
 
     private static bool IsRunningAsAdministrator()
@@ -274,5 +314,10 @@ public partial class MainWindow : Window
         using var identity = WindowsIdentity.GetCurrent();
         var principal = new WindowsPrincipal(identity);
         return principal.IsInRole(WindowsBuiltInRole.Administrator);
+    }
+
+    private static string GetAppVersion()
+    {
+        return Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? AppInfo.Version;
     }
 }
