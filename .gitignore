@@ -5,7 +5,8 @@ obj/
 *.user
 *.suo
 *.nupkg
-artifacts/
+artifacts/*
+!artifacts/README.md
 downloads/
 *.iso
 *.img
