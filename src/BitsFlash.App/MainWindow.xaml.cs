@@ -13,7 +13,7 @@ public partial class MainWindow : Window
     private const string RemoteCatalogUrl = "https://raw.githubusercontent.com/BitsHost/BitsFlash/master/catalog/os-catalog.json";
 
     private readonly HashVerifier _hashVerifier = new();
-    private readonly HttpClient _httpClient = new();
+    private readonly HttpClient _httpClient;
     private readonly CatalogRefreshService _catalogRefreshService;
     private readonly IsoDownloadService _downloadService;
     private readonly SessionLogService _sessionLog = new();
@@ -29,6 +29,20 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        _httpClient = new HttpClient
+        {
+            // Avoid sticky CDN/proxy caches after repo visibility or catalog updates.
+            DefaultRequestHeaders =
+            {
+                CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue
+                {
+                    NoCache = true,
+                    NoStore = true
+                }
+            }
+        };
+        _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("BitsFlash/0.2");
+
         _catalogRefreshService = new CatalogRefreshService(_httpClient);
         _downloadService = new IsoDownloadService(_httpClient);
         InitializeComponent();
@@ -68,10 +82,12 @@ public partial class MainWindow : Window
                 "catalog",
                 "os-catalog.json");
 
+            // Cache-bust raw.githubusercontent.com after public/private flips and catalog merges.
+            var remoteUrl = $"{RemoteCatalogUrl}?t={DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
             var result = await _catalogRefreshService.LoadBestCatalogAsync(
                 bundledCatalogPath,
                 cacheCatalogPath,
-                RemoteCatalogUrl);
+                remoteUrl);
 
             DisplayCatalog(result.Catalog);
             CatalogStatusTextBlock.Text = $"{result.Source}: {CountImages(result.Catalog)} images";

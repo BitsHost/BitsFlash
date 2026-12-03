@@ -41,24 +41,26 @@ public sealed class CatalogRefreshService
 
         try
         {
+            // Always prefer a successfully fetched remote catalog over bundled/cache.
+            // Image-count comparison blocked content updates when OS count stayed the same.
             var remoteCatalog = await LoadFromRemoteAsync(remoteCatalogUrl, cancellationToken);
-            if (CountImages(remoteCatalog) >= CountImages(bestCatalog))
+            Directory.CreateDirectory(Path.GetDirectoryName(cacheCatalogPath)!);
+            await using (var cacheStream = File.Create(cacheCatalogPath))
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(cacheCatalogPath)!);
-                await using var cacheStream = File.Create(cacheCatalogPath);
                 await JsonSerializer.SerializeAsync(cacheStream, remoteCatalog, Options, cancellationToken);
-
-                return new CatalogRefreshResult(remoteCatalog, CatalogSource.Remote, "Catalog refreshed from remote source.");
             }
 
-            message = "Remote catalog was available, but local catalog had at least as many images.";
+            return new CatalogRefreshResult(
+                remoteCatalog,
+                CatalogSource.Remote,
+                $"Catalog refreshed from remote source ({CountImages(remoteCatalog)} images).");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidDataException or IOException)
         {
             var detail = ex.Message;
             if (detail.Contains("404", StringComparison.OrdinalIgnoreCase))
             {
-                detail += " If the BitsFlash GitHub repository is private, raw catalog URLs return 404 and Refresh Catalog cannot update remotely.";
+                detail += " Raw catalog URL returned 404. Confirm the GitHub repository is public and the file exists on the default branch.";
             }
 
             message = $"{message} Remote refresh skipped: {detail}";

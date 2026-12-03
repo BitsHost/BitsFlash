@@ -1,75 +1,119 @@
 # BitsFlash
 
-**BitsFlash** is a free, open-source Windows app for creating verified bootable Linux USB drives. Download official Ubuntu, Debian, Fedora, Linux Mint, or Arch ISO images, verify SHA256 checksums, and flash them to a USB stick with a simple, auditable workflow.
+### Verified Linux USB creator for Windows
 
-Looking for a cleaner alternative to Rufus or Ventoy for Linux installers? BitsFlash focuses on verified downloads, transparent behavior, and safe USB writing.
+**BitsFlash** helps you download official Linux ISOs, verify SHA256 checksums, and create a bootable USB stick — simply, safely, and openly.
 
-[![Release](https://img.shields.io/github/v/release/BitsHost/BitsFlash?label=release)](https://github.com/BitsHost/BitsFlash/releases)
+Built for people who want a clean Linux installer USB without Rufus complexity or Ventoy-style multi-boot blobs.
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)](#download)
-[![.NET](https://img.shields.io/badge/.NET-8-purple)](#build-from-source)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-lightgrey)](#download)
+[![Status](https://img.shields.io/badge/status-public%20beta-orange)](https://github.com/BitsHost/BitsFlash/releases)
+[![Catalog](https://img.shields.io/badge/catalog-Ubuntu%20%7C%20Debian%20%7C%20Fedora%20%7C%20Mint%20%7C%20Arch-0F172A)](catalog/os-catalog.json)
+
+---
+
+## In a hurry?
+
+1. Open **[Releases](https://github.com/BitsHost/BitsFlash/releases)**
+2. Download one of these:
+   - **`BitsFlash-Setup-*.exe`** → normal installer
+   - **`BitsFlash-portable-win-x64.zip`** → unzip and run
+3. Run **`BitsFlash.exe` as Administrator**
+4. Choose Linux ISO → **Get / Verify ISO** → select USB → **Write USB** → type **`ERASE`**
+
+That’s it.
+
+> First public stable release is coming after more testing. Current builds may be marked **beta / pre-release**.
+
+---
 
 ## Download
 
-**The `.exe` is not stored in this repository.**
+**Installers are not stored in this Git repo.**  
+Always download from GitHub Releases:
 
-Download the latest Windows build from GitHub Releases:
+👉 **[Download BitsFlash](https://github.com/BitsHost/BitsFlash/releases)**
 
-👉 **[Download BitsFlash](https://github.com/BitsHost/BitsFlash/releases/latest)**
-
-Recommended files:
-
-| File | Best for |
+| File | Choose this if… |
 | --- | --- |
-| `BitsFlash-Setup-0.2.0-beta.exe` | Normal install via setup wizard |
-| `BitsFlash-portable-win-x64.zip` | Portable use without installing |
+| `BitsFlash-Setup-*.exe` | You want a normal Windows install |
+| `BitsFlash-portable-win-x64.zip` | You want a portable folder, no setup |
 
-More details: [docs/DOWNLOAD.md](docs/DOWNLOAD.md)
+More detail: [docs/DOWNLOAD.md](docs/DOWNLOAD.md)
 
-## Why BitsFlash
+---
 
-- **Verified ISOs** — downloads from official release URLs and checks SHA256 before writing
-- **Simple Linux-first workflow** — choose OS, verify ISO, select USB, write
-- **Safer writes** — admin check, type `ERASE` confirmation, volume lock/dismount, post-write verification
-- **Download cache** — restart as admin without re-downloading the same ISO
-- **Session logs** — local logs saved under `%LocalAppData%\BitsFlash\logs`
-- **Open source** — inspect the code, catalog, and release process
+## What BitsFlash does
 
-BitsFlash is intentionally simpler than Rufus for Linux hybrid ISOs. It does not try to be a universal multi-boot bootloader with hidden blobs.
+| Step | What happens |
+| --- | --- |
+| 1 | Pick Ubuntu, Debian, Fedora, Linux Mint, or Arch |
+| 2 | Download the official ISO (or reuse a verified local cache) |
+| 3 | Verify SHA256 before writing |
+| 4 | Select a removable USB drive |
+| 5 | Confirm by typing `ERASE` |
+| 6 | Write + verify the USB image |
 
-## Supported Linux images
+### Why people use it
+
+- **Verified downloads** from official distro URLs
+- **SHA256 checks** before flashing
+- **Safer USB writes** with admin guard + typed confirmation
+- **No multi-boot blob layer** — writes the ISO directly
+- **Open source** — catalog, code, and release process are inspectable
+- **Auto-updated catalog** via GitHub Actions + in-app **Refresh Catalog**
+
+BitsFlash is a Linux-first tool. It is intentionally simpler than Rufus for hybrid Linux ISOs.
+
+---
+
+## Supported Linux catalogs
 
 Current catalog includes:
 
-- Ubuntu Desktop and Server
-- Linux Mint
-- Fedora Workstation
+- Ubuntu Desktop / Server
 - Debian Live
+- Fedora Workstation
+- Linux Mint
 - Arch Linux
 
-Catalog source: [`catalog/os-catalog.json`](catalog/os-catalog.json)
+Live catalog file: [`catalog/os-catalog.json`](catalog/os-catalog.json)
+
+Click **Refresh Catalog** in the app to pull the latest published catalog from GitHub.
+
+---
 
 ## Quick start
 
-1. Download the latest release.
-2. Run `BitsFlash.exe` as **Administrator** if you plan to write a USB drive.
-3. Choose a Linux ISO and click **Get / Verify ISO**.
-4. Select your USB drive.
-5. Click **Write USB**.
-6. Type `ERASE` to confirm.
-7. Boot from the USB and install Linux.
+1. Download from [Releases](https://github.com/BitsHost/BitsFlash/releases)
+2. Install or unzip
+3. Right-click `BitsFlash.exe` → **Run as administrator**
+4. Choose an OS image
+5. Click **Get / Verify ISO**
+6. Select your USB stick
+7. Click **Write USB** and type `ERASE`
+8. Boot the PC from USB and install Linux
 
-## Safety notes
+### Safety checklist
 
-BitsFlash writes directly to `\\.\PhysicalDriveN`, not just a drive letter.
+- Confirm USB **model**, **size**, and **drive letters**
+- Use a disposable stick for first tests
+- BitsFlash writes to `\\.\PhysicalDriveN` (full disk erase)
 
-Always verify:
+Logs are saved under:
 
-- USB model
-- capacity
-- drive letters shown in the app
+```text
+%LocalAppData%\BitsFlash\logs
+```
 
-Use a disposable USB stick for testing.
+ISO cache:
+
+```text
+%LocalAppData%\BitsFlash\downloads
+```
+
+---
 
 ## Project structure
 
@@ -77,15 +121,17 @@ Use a disposable USB stick for testing.
 BitsFlash/
 ├── assets/                 App icon
 ├── catalog/                Built-in Linux ISO catalog
-├── docs/                   Download and build docs
-├── installer/              Inno Setup installer script
-├── scripts/                Catalog update and release scripts
+├── docs/                   Download / build docs
+├── installer/              Inno Setup script
+├── scripts/                Catalog + release scripts
 ├── src/
-│   ├── BitsFlash.App/      WPF desktop app
-│   ├── BitsFlash.Core/     Catalog, download, hash, logging
-│   └── BitsFlash.Windows/  USB scan and raw write logic
+│   ├── BitsFlash.App/      WPF desktop UI
+│   ├── BitsFlash.Core/     Catalog, download, hashing, logs
+│   └── BitsFlash.Windows/  USB scan + raw write
 └── tests/                  Unit tests
 ```
+
+---
 
 ## Build from source
 
@@ -100,54 +146,57 @@ dotnet build
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-Local build outputs go to `artifacts/release/` and are **not committed to Git**.
+Output goes to `artifacts/release/` (gitignored).
 
-More details: [docs/BUILD.md](docs/BUILD.md)
+More: [docs/BUILD.md](docs/BUILD.md)
+
+---
 
 ## Catalog updates
 
-You should **not** need to hand-edit `catalog/os-catalog.json` every time a distro releases.
+You do **not** need to hand-edit `os-catalog.json` every week.
 
-BitsFlash uses this model:
+Flow:
 
-1. GitHub Action runs `scripts/update-catalog.ps1` weekly
-2. It opens a PR with the refreshed catalog
-3. After merge, app **Refresh Catalog** pulls the updated remote JSON
+1. GitHub Action runs `scripts/update-catalog.ps1`
+2. Opens a PR with refreshed official checksums
+3. After merge, app **Refresh Catalog** downloads the updated JSON
 
-Manual local regeneration:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\update-catalog.ps1
-```
-
-Remote catalog URL used by the app:
+Remote catalog:
 
 ```text
 https://raw.githubusercontent.com/BitsHost/BitsFlash/master/catalog/os-catalog.json
 ```
 
-## Should the `.exe` be in Git?
+---
 
-**No.** That is intentional.
+## FAQ
 
-Binaries belong on **GitHub Releases**, not in the source repository.
+### Where is the `.exe`?
+On **[GitHub Releases](https://github.com/BitsHost/BitsFlash/releases)** — not in the source tree.
 
-Why:
+### Is this a Rufus / Ventoy clone?
+No. BitsFlash focuses on **verified Linux ISO download + direct USB write**.  
+It is not a multi-ISO boot menu tool.
 
-- keeps the repo lightweight
-- avoids bloating Git history with large `.exe` files
-- gives users one trusted download page
-- makes versioned release assets easier to manage
+### Does Refresh Catalog find new distro versions automatically?
+Refresh pulls the published GitHub catalog.  
+New versions get into that catalog through the weekly automation / PR flow.
 
-Source code lives in Git. Installers live in Releases.
+### Windows ISO support?
+Not yet. Linux hybrid ISOs first.
+
+---
 
 ## Roadmap
 
-- More distro coverage via automated catalog updates
-- Stronger release signing and checksum publishing
-- Public screenshots and website landing page
-- Windows installer polish
+- First stable public release after testing
+- Release asset checksums
+- More distros / recovery images
+- UI polish and screenshots
 - Optional Windows ISO support later
+
+---
 
 ## Changelog
 
@@ -155,8 +204,8 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — [LICENSE](LICENSE)
 
 ## Author
 
-Built by [BitsHost](https://github.com/BitsHost).
+Built by [BitsHost](https://github.com/BitsHost)
