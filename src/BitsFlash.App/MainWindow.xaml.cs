@@ -285,6 +285,16 @@ public partial class MainWindow : Window
                 ["image"] = _selectedImage.Name,
                 ["target"] = drive.DevicePath
             });
+
+            MessageBox.Show(
+                this,
+                "Write verified successfully.\n\n" +
+                "Windows Explorer often will not show files on hybrid Linux ISOs (especially Arch). " +
+                "That does not mean the stick is empty — check Disk Management, then boot in UEFI mode.\n\n" +
+                "Unplug and replug the USB before testing boot.",
+                "BitsFlash",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
         }
         catch (Exception ex)
         {

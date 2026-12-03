@@ -15,6 +15,11 @@ public sealed class WindowsRawImageWriter : IImageWriter
     private const uint FileFlagWriteThrough = 0x80000000;
     private const uint FsctlLockVolume = 0x00090018;
     private const uint FsctlDismountVolume = 0x00090020;
+    private const uint IoctlDiskUpdateProperties = 0x00070140;
+
+    // Align raw PhysicalDrive I/O to 4 KiB so both 512-byte and 4K sector USB sticks accept the writes.
+    private const int SectorAlign = 4096;
+    private const int TrailingWipeBytes = 2 * 1024 * 1024;
 
     public async Task WriteImageAsync(
         string imagePath,
@@ -65,16 +70,76 @@ public sealed class WindowsRawImageWriter : IImageWriter
             while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                target.Write(buffer, 0, read);
+                WriteAligned(target, buffer, read);
                 totalWritten += read;
-                progress?.Report((double)totalWritten / imageInfo.Length * 0.5);
+                progress?.Report((double)totalWritten / imageInfo.Length * 0.45);
             }
 
+            // Hybrid ISO is shorter than the stick. Leftover backup GPT from a previous layout
+            // at the end of the disk confuses many UEFI firmwares (disk skipped at boot).
+            WipeTrailingRegion(target, targetDrive.SizeBytes, imageInfo.Length);
+            progress?.Report(0.48);
+
             target.Flush();
+            UpdateDiskProperties(handle);
+            progress?.Report(0.5);
         }
 
         await VerifyWrittenImageAsync(imagePath, targetDrive, imageInfo.Length, progress, cancellationToken);
     }
+
+    private static void WriteAligned(FileStream target, byte[] buffer, int count)
+    {
+        var aligned = AlignUp(count, SectorAlign);
+        if (aligned == count)
+        {
+            target.Write(buffer, 0, count);
+            return;
+        }
+
+        // Pad the final partial sector so WriteFile on \\.\PhysicalDriveN succeeds.
+        var padded = new byte[aligned];
+        Buffer.BlockCopy(buffer, 0, padded, 0, count);
+        target.Write(padded, 0, aligned);
+    }
+
+    private static void WipeTrailingRegion(FileStream target, long diskSizeBytes, long imageLength)
+    {
+        if (diskSizeBytes <= imageLength)
+        {
+            return;
+        }
+
+        var wipeStart = Math.Max(imageLength, diskSizeBytes - TrailingWipeBytes);
+        wipeStart = AlignDown(wipeStart, SectorAlign);
+        if (wipeStart < imageLength)
+        {
+            wipeStart = AlignUp(imageLength, SectorAlign);
+        }
+
+        if (wipeStart >= diskSizeBytes)
+        {
+            return;
+        }
+
+        var zeros = new byte[SectorAlign];
+        target.Position = wipeStart;
+        while (target.Position + SectorAlign <= diskSizeBytes)
+        {
+            target.Write(zeros, 0, zeros.Length);
+        }
+    }
+
+    private static void UpdateDiskProperties(SafeFileHandle handle)
+    {
+        DeviceIoControl(handle, IoctlDiskUpdateProperties, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero);
+    }
+
+    private static long AlignUp(long value, int alignment) => (value + alignment - 1) / alignment * alignment;
+
+    private static long AlignDown(long value, int alignment) => value / alignment * alignment;
+
+    private static int AlignUp(int value, int alignment) => (int)AlignUp((long)value, alignment);
 
     private static VolumeLockCollection LockAndDismountVolumes(UsbDriveInfo targetDrive)
     {
