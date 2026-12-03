@@ -6,15 +6,30 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+function ConvertTo-TextContent {
+    param($Content)
+
+    if ($null -eq $Content) {
+        return ""
+    }
+
+    if ($Content -is [byte[]]) {
+        return [System.Text.Encoding]::UTF8.GetString($Content)
+    }
+
+    return [string]$Content
+}
+
 function Get-ChecksumMap {
     param(
-        [string]$Content,
+        $Content,
         [ValidateSet("SpaceSeparated", "Equals")]
         [string]$Format = "SpaceSeparated"
     )
 
+    $text = ConvertTo-TextContent -Content $Content
     $map = @{}
-    foreach ($line in ($Content -split "`n")) {
+    foreach ($line in ($text -split "`r?`n")) {
         $line = $line.Trim()
         if ([string]::IsNullOrWhiteSpace($line)) { continue }
 
@@ -110,12 +125,24 @@ Try-AddDistro -Label "Ubuntu" -Fetch {
     $ubuntuChecksums = Invoke-WebRequest -Uri "https://releases.ubuntu.com/24.04/SHA256SUMS" -UseBasicParsing
     $ubuntuMap = Get-ChecksumMap -Content $ubuntuChecksums.Content
     $ubuntuImages = New-Object System.Collections.Generic.List[object]
-    foreach ($file in @("ubuntu-24.04.4-desktop-amd64.iso", "ubuntu-24.04.4-live-server-amd64.iso")) {
-        if ($ubuntuMap.ContainsKey($file)) {
-            $name = if ($file -like '*desktop*') { 'Ubuntu Desktop 24.04.4 LTS' } else { 'Ubuntu Server 24.04.4 LTS' }
-            $ubuntuImages.Add((New-ImageEntry -Id ($file -replace '\.iso$','') -Name $name -Version "24.04.4 LTS" -Architecture "amd64" -Url "https://releases.ubuntu.com/24.04/$file" -Sha256 $ubuntuMap[$file] -Notes "Checksum from releases.ubuntu.com SHA256SUMS."))
-        }
+
+    $desktop = $ubuntuMap.Keys |
+        Where-Object { $_ -match '^ubuntu-(\d+\.\d+(?:\.\d+)?)-desktop-amd64\.iso$' } |
+        Sort-Object { [version]($_.Substring(7, $_.IndexOf('-desktop') - 7)) } -Descending |
+        Select-Object -First 1
+
+    $server = $ubuntuMap.Keys |
+        Where-Object { $_ -match '^ubuntu-(\d+\.\d+(?:\.\d+)?)-live-server-amd64\.iso$' } |
+        Sort-Object { [version]($_.Substring(7, $_.IndexOf('-live-server') - 7)) } -Descending |
+        Select-Object -First 1
+
+    foreach ($file in @($desktop, $server)) {
+        if ([string]::IsNullOrWhiteSpace($file) -or -not $ubuntuMap.ContainsKey($file)) { continue }
+        $version = if ($file -match '^ubuntu-(\d+\.\d+(?:\.\d+)?)') { $Matches[1] + " LTS" } else { "24.04 LTS" }
+        $name = if ($file -like '*desktop*') { "Ubuntu Desktop $version" } else { "Ubuntu Server $version" }
+        $ubuntuImages.Add((New-ImageEntry -Id ($file -replace '\.iso$','') -Name $name -Version $version -Architecture "amd64" -Url "https://releases.ubuntu.com/24.04/$file" -Sha256 $ubuntuMap[$file] -Notes "Checksum from releases.ubuntu.com SHA256SUMS."))
     }
+
     if ($ubuntuImages.Count -gt 0) {
         $operatingSystemJsonParts.Add((ConvertTo-OsJson -Id "ubuntu" -Name "Ubuntu" -Homepage "https://ubuntu.com/download" -Images @($ubuntuImages | Select-Object -First $MaxImagesPerOs)))
     }
@@ -156,15 +183,17 @@ Try-AddDistro -Label "Debian Live" -Fetch {
     $debianChecksums = Invoke-WebRequest -Uri "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/SHA256SUMS" -UseBasicParsing
     $debianMap = Get-ChecksumMap -Content $debianChecksums.Content
     $debianImages = New-Object System.Collections.Generic.List[object]
-    $debianNames = @{
-        "debian-live-13.5.0-amd64-gnome.iso" = "Debian Live 13.5 GNOME"
-        "debian-live-13.5.0-amd64-xfce.iso" = "Debian Live 13.5 Xfce"
+
+    $gnome = $debianMap.Keys | Where-Object { $_ -match '^debian-live-.*-amd64-gnome\.iso$' } | Sort-Object -Descending | Select-Object -First 1
+    $xfce = $debianMap.Keys | Where-Object { $_ -match '^debian-live-.*-amd64-xfce\.iso$' } | Sort-Object -Descending | Select-Object -First 1
+
+    foreach ($file in @($gnome, $xfce)) {
+        if ([string]::IsNullOrWhiteSpace($file) -or -not $debianMap.ContainsKey($file)) { continue }
+        $version = if ($file -match 'debian-live-([0-9.]+)-') { $Matches[1] } else { "current" }
+        $desktop = if ($file -like '*gnome*') { 'GNOME' } else { 'Xfce' }
+        $debianImages.Add((New-ImageEntry -Id ($file -replace '\.iso$','') -Name "Debian Live $version $desktop" -Version $version -Architecture "amd64" -Url "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/$file" -Sha256 $debianMap[$file] -Notes "Checksum from Debian current-live amd64 iso-hybrid SHA256SUMS."))
     }
-    foreach ($file in @("debian-live-13.5.0-amd64-gnome.iso", "debian-live-13.5.0-amd64-xfce.iso")) {
-        if ($debianMap.ContainsKey($file)) {
-            $debianImages.Add((New-ImageEntry -Id ($file -replace '\.iso$','') -Name $debianNames[$file] -Version "13.5.0" -Architecture "amd64" -Url "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/$file" -Sha256 $debianMap[$file] -Notes "Checksum from Debian current-live amd64 iso-hybrid SHA256SUMS."))
-        }
-    }
+
     if ($debianImages.Count -gt 0) {
         $operatingSystemJsonParts.Add((ConvertTo-OsJson -Id "debian" -Name "Debian Live" -Homepage "https://www.debian.org/CD/live/" -Images @($debianImages | Select-Object -First $MaxImagesPerOs)))
     }
