@@ -1,64 +1,154 @@
 # BitsFlash
 
-BitsFlash is a Windows-first MVP for downloading verified Linux hybrid ISOs and writing them to a selected removable USB drive.
+**BitsFlash** is a free, open-source Windows app for creating verified bootable Linux USB drives. Download official Ubuntu, Debian, Fedora, Linux Mint, or Arch ISO images, verify SHA256 checksums, and flash them to a USB stick with a simple, auditable workflow.
 
-## MVP Scope
+Looking for a cleaner alternative to Rufus or Ventoy for Linux installers? BitsFlash focuses on verified downloads, transparent behavior, and safe USB writing.
 
-- Built-in Linux ISO catalog.
-- Startup catalog refresh from the BitsFlash remote catalog, cached under the user's local app data.
-- Download selected ISO from the official release URL, or reuse a previously downloaded local copy.
-- Verify SHA256 before writing.
-- Detect removable USB drive candidates on Windows.
-- Require explicit destructive confirmation.
-- Lock/dismount mounted USB volumes, write the ISO byte-for-byte, then verify the written bytes.
+[![Release](https://img.shields.io/github/v/release/BitsHost/BitsFlash?label=release)](https://github.com/BitsHost/BitsFlash/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)](#download)
+[![.NET](https://img.shields.io/badge/.NET-8-purple)](#build-from-source)
 
-## Test A Portable Build
+## Download
 
-Create a self-contained Windows x64 test package:
+**The `.exe` is not stored in this repository.**
 
-```powershell
-& "C:\Program Files\dotnet\dotnet.exe" publish "src\BitsFlash.App\BitsFlash.App.csproj" -c Release -r win-x64 --self-contained true -p:UseAppHost=true -o "artifacts\release\BitsFlash-portable-win-x64"
-Compress-Archive -Path "artifacts\release\BitsFlash-portable-win-x64\*" -DestinationPath "artifacts\release\BitsFlash-portable-win-x64.zip" -Force
-```
+Download the latest Windows build from GitHub Releases:
 
-Unzip the package on a test machine and run `BitsFlash.App.exe` as administrator when writing USB drives.
+👉 **[Download BitsFlash](https://github.com/BitsHost/BitsFlash/releases/latest)**
 
-## Download Cache
+Recommended files:
 
-Downloaded ISOs are stored in:
+| File | Best for |
+| --- | --- |
+| `BitsFlash-Setup-0.2.0-beta.exe` | Normal install via setup wizard |
+| `BitsFlash-portable-win-x64.zip` | Portable use without installing |
+
+More details: [docs/DOWNLOAD.md](docs/DOWNLOAD.md)
+
+## Why BitsFlash
+
+- **Verified ISOs** — downloads from official release URLs and checks SHA256 before writing
+- **Simple Linux-first workflow** — choose OS, verify ISO, select USB, write
+- **Safer writes** — admin check, type `ERASE` confirmation, volume lock/dismount, post-write verification
+- **Download cache** — restart as admin without re-downloading the same ISO
+- **Session logs** — local logs saved under `%LocalAppData%\BitsFlash\logs`
+- **Open source** — inspect the code, catalog, and release process
+
+BitsFlash is intentionally simpler than Rufus for Linux hybrid ISOs. It does not try to be a universal multi-boot bootloader with hidden blobs.
+
+## Supported Linux images
+
+Current catalog includes:
+
+- Ubuntu Desktop and Server
+- Linux Mint
+- Fedora Workstation
+- Debian Live
+- Arch Linux
+
+Catalog source: [`catalog/os-catalog.json`](catalog/os-catalog.json)
+
+## Quick start
+
+1. Download the latest release.
+2. Run `BitsFlash.exe` as **Administrator** if you plan to write a USB drive.
+3. Choose a Linux ISO and click **Get / Verify ISO**.
+4. Select your USB drive.
+5. Click **Write USB**.
+6. Type `ERASE` to confirm.
+7. Boot from the USB and install Linux.
+
+## Safety notes
+
+BitsFlash writes directly to `\\.\PhysicalDriveN`, not just a drive letter.
+
+Always verify:
+
+- USB model
+- capacity
+- drive letters shown in the app
+
+Use a disposable USB stick for testing.
+
+## Project structure
 
 ```text
-%LocalAppData%\BitsFlash\downloads
+BitsFlash/
+├── assets/                 App icon
+├── catalog/                Built-in Linux ISO catalog
+├── docs/                   Download and build docs
+├── installer/              Inno Setup installer script
+├── scripts/                Catalog update and release scripts
+├── src/
+│   ├── BitsFlash.App/      WPF desktop app
+│   ├── BitsFlash.Core/     Catalog, download, hash, logging
+│   └── BitsFlash.Windows/  USB scan and raw write logic
+└── tests/                  Unit tests
 ```
 
-If the app is restarted as administrator after a non-admin download, click `Get / Verify ISO` again. BitsFlash will detect the cached ISO, verify its SHA256, and reuse it without downloading again. If verification fails, the cached file is deleted.
+## Build from source
 
-## Catalog Refresh
+Requirements:
 
-The app ships with `catalog/os-catalog.json`, then checks the remote catalog at startup:
+- Windows 10/11 x64
+- .NET SDK 8
+- Optional: Inno Setup 6
+
+```powershell
+dotnet build
+powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
+```
+
+Local build outputs go to `artifacts/release/` and are **not committed to Git**.
+
+More details: [docs/BUILD.md](docs/BUILD.md)
+
+## Catalog updates
+
+Refresh the built-in catalog from official checksum sources:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\update-catalog.ps1
+```
+
+At startup, the app also checks the remote catalog:
 
 ```text
 https://raw.githubusercontent.com/BitsHost/BitsFlash/master/catalog/os-catalog.json
 ```
 
-If the remote catalog is valid and has at least as many image entries as the local catalog, BitsFlash caches it in `%LocalAppData%\BitsFlash\catalog\os-catalog.json`.
+## Should the `.exe` be in Git?
 
-The next step is a repo-side catalog generator that scans official distro release/checksum pages and keeps the latest one or two safe ISO entries per OS.
+**No.** That is intentional.
 
-## Build
+Binaries belong on **GitHub Releases**, not in the source repository.
 
-Install the .NET 8 SDK, then run:
+Why:
 
-```powershell
-dotnet build
-```
+- keeps the repo lightweight
+- avoids bloating Git history with large `.exe` files
+- gives users one trusted download page
+- makes versioned release assets easier to manage
 
-If Cursor has not refreshed PATH after installing .NET, use:
+Source code lives in Git. Installers live in Releases.
 
-```powershell
-& "C:\Program Files\dotnet\dotnet.exe" build
-```
+## Roadmap
 
-## Safety Notes
+- More distro coverage via automated catalog updates
+- Stronger release signing and checksum publishing
+- Public screenshots and website landing page
+- Windows installer polish
+- Optional Windows ISO support later
 
-BitsFlash writes to `\\.\PhysicalDriveN`, not a drive letter. Always verify the model, size, and drive letters shown in the confirmation dialog before continuing.
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+## Author
+
+Built by [BitsHost](https://github.com/BitsHost).

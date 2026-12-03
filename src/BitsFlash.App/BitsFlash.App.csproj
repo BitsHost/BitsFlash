@@ -3,7 +3,9 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <ApplicationIcon />
+    <AssemblyName>BitsFlash</AssemblyName>
+    <ApplicationIcon>..\..\assets\BitsFlash.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\BitsFlash.Core\BitsFlash.Core.csproj" />
@@ -11,5 +13,6 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\catalog\os-catalog.json" Link="catalog\os-catalog.json" CopyToOutputDirectory="PreserveNewest" />
+    <Resource Include="..\..\assets\BitsFlash.ico" Link="assets\BitsFlash.ico" />
   </ItemGroup>
 </Project>

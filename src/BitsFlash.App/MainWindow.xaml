@@ -47,7 +47,7 @@
 
                 <StackPanel>
                     <TextBlock Text="BitsFlash" FontSize="34" FontWeight="SemiBold" Foreground="White" />
-                    <TextBlock Text="Verified Linux ISO downloader and USB flasher" Foreground="#BFD7FF" FontSize="14" />
+                    <TextBlock x:Name="VersionTextBlock" Text="Verified Linux ISO downloader and USB flasher" Foreground="#BFD7FF" FontSize="14" />
                 </StackPanel>
 
                 <Border Grid.Column="1" CornerRadius="14" Background="#1E293B" Padding="14,10" VerticalAlignment="Center">

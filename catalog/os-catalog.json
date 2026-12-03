@@ -1,128 +1,74 @@
-{
-  "schemaVersion": "1.0",
-  "operatingSystems": [
-    {
-      "id": "ubuntu",
-      "name": "Ubuntu",
-      "homepage": "https://ubuntu.com/download",
-      "images": [
-        {
-          "id": "ubuntu-24.04.4-desktop-amd64",
-          "name": "Ubuntu Desktop 24.04.4 LTS",
-          "version": "24.04.4 LTS",
-          "architecture": "amd64",
-          "url": "https://releases.ubuntu.com/24.04/ubuntu-24.04.4-desktop-amd64.iso",
-          "sha256": "3a4c9877b483ab46d7c3fbe165a0db275e1ae3cfe56a5657e5a47c2f99a99d1e",
-          "sizeBytes": 0,
-          "isHybridIso": true,
-          "notes": "Checksum from releases.ubuntu.com SHA256SUMS."
-        },
-        {
-          "id": "ubuntu-24.04.4-live-server-amd64",
-          "name": "Ubuntu Server 24.04.4 LTS",
-          "version": "24.04.4 LTS",
-          "architecture": "amd64",
-          "url": "https://releases.ubuntu.com/24.04/ubuntu-24.04.4-live-server-amd64.iso",
-          "sha256": "e907d92eeec9df64163a7e454cbc8d7755e8ddc7ed42f99dbc80c40f1a138433",
-          "sizeBytes": 0,
-          "isHybridIso": true,
-          "notes": "Checksum from releases.ubuntu.com SHA256SUMS."
-        }
-      ]
-    },
-    {
-      "id": "linuxmint",
-      "name": "Linux Mint",
-      "homepage": "https://linuxmint.com/download.php",
-      "images": [
-        {
-          "id": "linuxmint-22.1-cinnamon-64bit",
-          "name": "Linux Mint 22.1 Cinnamon",
-          "version": "22.1",
-          "architecture": "amd64",
-          "url": "https://mirror.csclub.uwaterloo.ca/linuxmint/stable/22.1/linuxmint-22.1-cinnamon-64bit.iso",
-          "sha256": "ccf482436df954c0ad6d41123a49fde79352ca71f7a684a97d5e0a0c39d7f39f",
-          "sizeBytes": 0,
-          "isHybridIso": true,
-          "notes": "Checksum from Linux Mint 22.1 sha256sum.txt."
-        },
-        {
-          "id": "linuxmint-22.1-xfce-64bit",
-          "name": "Linux Mint 22.1 Xfce",
-          "version": "22.1",
-          "architecture": "amd64",
-          "url": "https://mirror.csclub.uwaterloo.ca/linuxmint/stable/22.1/linuxmint-22.1-xfce-64bit.iso",
-          "sha256": "6451496af35e6855ffe1454f061993ea9cb884d2b4bc8bf17e7d5925ae2ae86d",
-          "sizeBytes": 0,
-          "isHybridIso": true,
-          "notes": "Checksum from Linux Mint 22.1 sha256sum.txt."
-        }
-      ]
-    },
-    {
-      "id": "fedora",
-      "name": "Fedora",
-      "homepage": "https://fedoraproject.org/workstation/download",
-      "images": [
-        {
-          "id": "fedora-workstation-42-1.1-x86_64",
-          "name": "Fedora Workstation 42",
-          "version": "42",
-          "architecture": "x86_64",
-          "url": "https://download.fedoraproject.org/pub/fedora/linux/releases/42/Workstation/x86_64/iso/Fedora-Workstation-Live-42-1.1.x86_64.iso",
-          "sha256": "98958d80e8a80eabe61275337f969c8e2212adc3a223d9bbdab9411bb1c95cba",
-          "sizeBytes": 2398523392,
-          "isHybridIso": true,
-          "notes": "Checksum from Fedora-Workstation-42-1.1-x86_64-CHECKSUM."
-        }
-      ]
-    },
-    {
-      "id": "debian",
-      "name": "Debian Live",
-      "homepage": "https://www.debian.org/CD/live/",
-      "images": [
-        {
-          "id": "debian-live-13.5.0-amd64-gnome",
-          "name": "Debian Live 13.5 GNOME",
-          "version": "13.5.0",
-          "architecture": "amd64",
-          "url": "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/debian-live-13.5.0-amd64-gnome.iso",
-          "sha256": "dd9db384f7e818d7ea8f8fa1dff2b65d73a15280664469845724369da10fccd9",
-          "sizeBytes": 0,
-          "isHybridIso": true,
-          "notes": "Checksum from Debian current-live amd64 iso-hybrid SHA256SUMS."
-        },
-        {
-          "id": "debian-live-13.5.0-amd64-xfce",
-          "name": "Debian Live 13.5 Xfce",
-          "version": "13.5.0",
-          "architecture": "amd64",
-          "url": "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/debian-live-13.5.0-amd64-xfce.iso",
-          "sha256": "a0a89e62ca0b20f329878ece4bdc612cc5ad747cb5e3318a595e0ed63623d5e6",
-          "sizeBytes": 0,
-          "isHybridIso": true,
-          "notes": "Checksum from Debian current-live amd64 iso-hybrid SHA256SUMS."
-        }
-      ]
-    },
-    {
-      "id": "archlinux",
-      "name": "Arch Linux",
-      "homepage": "https://archlinux.org/download/",
-      "images": [
-        {
-          "id": "archlinux-2026.06.01-x86_64",
-          "name": "Arch Linux 2026.06.01",
-          "version": "2026.06.01",
-          "architecture": "x86_64",
-          "url": "https://geo.mirror.pkgbuild.com/iso/latest/archlinux-x86_64.iso",
-          "sha256": "ec7a9c89aed7a59a76266ccf723c5e88480e47d7088c4482436f882fa37c3989",
-          "sizeBytes": 0,
-          "isHybridIso": true,
-          "notes": "Checksum from Arch Linux latest sha256sums.txt."
-        }
-      ]
-    }
-  ]
+﻿{
+    "schemaVersion":  "1.0",
+    "operatingSystems":  [
+                             {
+                                 "id":  "ubuntu",
+                                 "name":  "Ubuntu",
+                                 "homepage":  "https://ubuntu.com/download",
+                                 "images":  {
+
+                                            }
+                             },
+                             {
+                                 "id":  "linuxmint",
+                                 "name":  "Linux Mint",
+                                 "homepage":  "https://linuxmint.com/download.php",
+                                 "images":  [
+                                                {
+                                                    "id":  "linuxmint-22.1-cinnamon-64bit",
+                                                    "name":  "linuxmint 22.1 cinnamon 64bit",
+                                                    "version":  "22.1",
+                                                    "architecture":  "amd64",
+                                                    "url":  "https://mirror.csclub.uwaterloo.ca/linuxmint/stable/22.1/linuxmint-22.1-cinnamon-64bit.iso",
+                                                    "sha256":  "ccf482436df954c0ad6d41123a49fde79352ca71f7a684a97d5e0a0c39d7f39f",
+                                                    "sizeBytes":  0,
+                                                    "isHybridIso":  true,
+                                                    "notes":  "Checksum from Linux Mint 22.1 sha256sum.txt."
+                                                },
+                                                {
+                                                    "id":  "linuxmint-22.1-xfce-64bit",
+                                                    "name":  "linuxmint 22.1 xfce 64bit",
+                                                    "version":  "22.1",
+                                                    "architecture":  "amd64",
+                                                    "url":  "https://mirror.csclub.uwaterloo.ca/linuxmint/stable/22.1/linuxmint-22.1-xfce-64bit.iso",
+                                                    "sha256":  "6451496af35e6855ffe1454f061993ea9cb884d2b4bc8bf17e7d5925ae2ae86d",
+                                                    "sizeBytes":  0,
+                                                    "isHybridIso":  true,
+                                                    "notes":  "Checksum from Linux Mint 22.1 sha256sum.txt."
+                                                }
+                                            ]
+                             },
+                             {
+                                 "id":  "fedora",
+                                 "name":  "Fedora",
+                                 "homepage":  "https://fedoraproject.org/workstation/download",
+                                 "images":  {
+
+                                            }
+                             },
+                             {
+                                 "id":  "debian",
+                                 "name":  "Debian Live",
+                                 "homepage":  "https://www.debian.org/CD/live/",
+                                 "images":  {
+
+                                            }
+                             },
+                             {
+                                 "id":  "archlinux",
+                                 "name":  "Arch Linux",
+                                 "homepage":  "https://archlinux.org/download/",
+                                 "images":  {
+                                                "id":  "archlinux-latest-x86_64",
+                                                "name":  "Arch Linux Latest",
+                                                "version":  "latest",
+                                                "architecture":  "x86_64",
+                                                "url":  "https://geo.mirror.pkgbuild.com/iso/latest/archlinux-x86_64.iso",
+                                                "sha256":  "ec7a9c89aed7a59a76266ccf723c5e88480e47d7088c4482436f882fa37c3989",
+                                                "sizeBytes":  0,
+                                                "isHybridIso":  true,
+                                                "notes":  "Checksum from Arch Linux latest sha256sums.txt."
+                                            }
+                             }
+                         ]
 }
