@@ -8,13 +8,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ## [Unreleased]
 
 ### Added
-- SEO-focused README and repository documentation.
+- SEO-focused README with “In a hurry?” download path and clearer product positioning.
 - Clear download instructions pointing to GitHub Releases instead of storing binaries in Git.
 - GitHub Action to refresh `catalog/os-catalog.json` weekly from official checksum sources.
 - Hardened catalog generator so PowerShell no longer collapses image arrays into objects.
+- Remote catalog refresh now prefers a successful GitHub fetch and cache-busts raw URLs.
 
 ### Fixed
 - Catalog refresh JSON deserialize error (`images` must be arrays, not objects).
+- Fedora catalog generation now tracks the latest Workstation release dynamically.
 
 ## [0.2.0-beta] - 2026-06-30
 
