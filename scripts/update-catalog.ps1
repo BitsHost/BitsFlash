@@ -167,12 +167,36 @@ Try-AddDistro -Label "Linux Mint" -Fetch {
 }
 
 Try-AddDistro -Label "Fedora" -Fetch {
-    $fedoraChecksums = Invoke-WebRequest -Uri "https://download.fedoraproject.org/pub/fedora/linux/releases/42/Workstation/x86_64/iso/Fedora-Workstation-42-1.1-x86_64-CHECKSUM" -UseBasicParsing
+    $releasesPage = Invoke-WebRequest -Uri "https://download.fedoraproject.org/pub/fedora/linux/releases/" -UseBasicParsing
+    $latestVersion = $releasesPage.Links |
+        Where-Object { $_.href -match '^\d+/$' } |
+        ForEach-Object { [int]($_.href.TrimEnd('/')) } |
+        Sort-Object -Descending |
+        Select-Object -First 1
+
+    if (-not $latestVersion) {
+        throw "Could not determine the latest Fedora release."
+    }
+
+    $isoDirUrl = "https://download.fedoraproject.org/pub/fedora/linux/releases/$latestVersion/Workstation/x86_64/iso/"
+    $isoPage = Invoke-WebRequest -Uri $isoDirUrl -UseBasicParsing
+    $checksumFile = $isoPage.Links |
+        Where-Object { $_.href -like 'Fedora-Workstation-*-x86_64-CHECKSUM' } |
+        Select-Object -ExpandProperty href -First 1
+    $isoFile = $isoPage.Links |
+        Where-Object { $_.href -like 'Fedora-Workstation-Live-*.x86_64.iso' } |
+        Select-Object -ExpandProperty href -First 1
+
+    if ([string]::IsNullOrWhiteSpace($checksumFile) -or [string]::IsNullOrWhiteSpace($isoFile)) {
+        throw "Could not find Fedora Workstation ISO/checksum for release $latestVersion."
+    }
+
+    $fedoraChecksums = Invoke-WebRequest -Uri ($isoDirUrl + $checksumFile) -UseBasicParsing
     $fedoraMap = Get-ChecksumMap -Content $fedoraChecksums.Content -Format Equals
-    $fedoraFile = "Fedora-Workstation-Live-42-1.1.x86_64.iso"
     $fedoraImages = New-Object System.Collections.Generic.List[object]
-    if ($fedoraMap.ContainsKey($fedoraFile)) {
-        $fedoraImages.Add((New-ImageEntry -Id "fedora-workstation-42-1.1-x86_64" -Name "Fedora Workstation 42" -Version "42" -Architecture "x86_64" -Url "https://download.fedoraproject.org/pub/fedora/linux/releases/42/Workstation/x86_64/iso/$fedoraFile" -Sha256 $fedoraMap[$fedoraFile] -SizeBytes 2398523392 -Notes "Checksum from Fedora-Workstation-42-1.1-x86_64-CHECKSUM."))
+    if ($fedoraMap.ContainsKey($isoFile)) {
+        $id = ($isoFile -replace '\.iso$','').ToLowerInvariant()
+        $fedoraImages.Add((New-ImageEntry -Id $id -Name "Fedora Workstation $latestVersion" -Version "$latestVersion" -Architecture "x86_64" -Url ($isoDirUrl + $isoFile) -Sha256 $fedoraMap[$isoFile] -Notes "Checksum from $checksumFile."))
     }
     if ($fedoraImages.Count -gt 0) {
         $operatingSystemJsonParts.Add((ConvertTo-OsJson -Id "fedora" -Name "Fedora" -Homepage "https://fedoraproject.org/workstation/download" -Images @($fedoraImages | Select-Object -First $MaxImagesPerOs)))

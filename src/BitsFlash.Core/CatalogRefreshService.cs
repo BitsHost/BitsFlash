@@ -55,7 +55,13 @@ public sealed class CatalogRefreshService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidDataException or IOException)
         {
-            message = $"{message} Remote refresh skipped: {ex.Message}";
+            var detail = ex.Message;
+            if (detail.Contains("404", StringComparison.OrdinalIgnoreCase))
+            {
+                detail += " If the BitsFlash GitHub repository is private, raw catalog URLs return 404 and Refresh Catalog cannot update remotely.";
+            }
+
+            message = $"{message} Remote refresh skipped: {detail}";
         }
 
         return new CatalogRefreshResult(bestCatalog, source, message);
