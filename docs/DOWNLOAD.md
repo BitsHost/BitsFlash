@@ -35,6 +35,19 @@ https://github.com/BitsHost/BitsFlash/releases
 - Makes GitHub Releases the single trusted download location.
 - Lets each release attach checksums, release notes, and version tags cleanly.
 
+## How the ISO catalog stays fresh
+
+BitsFlash does **not** scrape distro websites from the desktop app.
+
+Flow:
+
+1. GitHub Action runs `scripts/update-catalog.ps1` on a schedule
+2. It rebuilds `catalog/os-catalog.json` from official checksum sources
+3. A PR is opened with the updated catalog
+4. After merge, the app **Refresh Catalog** downloads the updated file from GitHub
+
+So you do not need to hand-edit `os-catalog.json` every week.
+
 ## Build locally
 
 If you want to build the app yourself instead of downloading a release:

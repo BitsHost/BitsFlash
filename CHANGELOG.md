@@ -10,6 +10,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Added
 - SEO-focused README and repository documentation.
 - Clear download instructions pointing to GitHub Releases instead of storing binaries in Git.
+- GitHub Action to refresh `catalog/os-catalog.json` weekly from official checksum sources.
+- Hardened catalog generator so PowerShell no longer collapses image arrays into objects.
+
+### Fixed
+- Catalog refresh JSON deserialize error (`images` must be arrays, not objects).
 
 ## [0.2.0-beta] - 2026-06-30
 

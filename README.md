@@ -106,13 +106,21 @@ More details: [docs/BUILD.md](docs/BUILD.md)
 
 ## Catalog updates
 
-Refresh the built-in catalog from official checksum sources:
+You should **not** need to hand-edit `catalog/os-catalog.json` every time a distro releases.
+
+BitsFlash uses this model:
+
+1. GitHub Action runs `scripts/update-catalog.ps1` weekly
+2. It opens a PR with the refreshed catalog
+3. After merge, app **Refresh Catalog** pulls the updated remote JSON
+
+Manual local regeneration:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\update-catalog.ps1
 ```
 
-At startup, the app also checks the remote catalog:
+Remote catalog URL used by the app:
 
 ```text
 https://raw.githubusercontent.com/BitsHost/BitsFlash/master/catalog/os-catalog.json
