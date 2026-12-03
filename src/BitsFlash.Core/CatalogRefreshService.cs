@@ -64,8 +64,7 @@ public sealed class CatalogRefreshService
     private static async Task<IsoCatalog> LoadFromFileAsync(string path, CancellationToken cancellationToken)
     {
         await using var stream = File.OpenRead(path);
-        var catalog = await JsonSerializer.DeserializeAsync<IsoCatalog>(stream, Options, cancellationToken);
-        return Validate(catalog);
+        return await DeserializeCatalogAsync(stream, $"file '{path}'", cancellationToken);
     }
 
     private async Task<IsoCatalog> LoadFromRemoteAsync(string url, CancellationToken cancellationToken)
@@ -74,22 +73,39 @@ public sealed class CatalogRefreshService
         response.EnsureSuccessStatusCode();
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        var catalog = await JsonSerializer.DeserializeAsync<IsoCatalog>(stream, Options, cancellationToken);
-        return Validate(catalog);
+        return await DeserializeCatalogAsync(stream, $"remote catalog '{url}'", cancellationToken);
+    }
+
+    private static async Task<IsoCatalog> DeserializeCatalogAsync(
+        Stream stream,
+        string sourceDescription,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var catalog = await JsonSerializer.DeserializeAsync<IsoCatalog>(stream, Options, cancellationToken);
+            return Validate(catalog);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException(
+                $"Invalid catalog JSON from {sourceDescription}. Expected 'images' to be a JSON array. {ex.Message}",
+                ex);
+        }
     }
 
     private static IsoCatalog Validate(IsoCatalog? catalog)
     {
-        if (catalog is null || catalog.OperatingSystems.Count == 0)
+        if (catalog is null || catalog.OperatingSystems is null || catalog.OperatingSystems.Count == 0)
         {
             throw new InvalidDataException("Catalog is empty.");
         }
 
         foreach (var os in catalog.OperatingSystems)
         {
-            if (string.IsNullOrWhiteSpace(os.Id) || string.IsNullOrWhiteSpace(os.Name) || os.Images.Count == 0)
+            if (string.IsNullOrWhiteSpace(os.Id) || string.IsNullOrWhiteSpace(os.Name) || os.Images is null || os.Images.Count == 0)
             {
-                throw new InvalidDataException("Catalog contains an invalid operating system entry.");
+                throw new InvalidDataException($"Catalog contains an invalid operating system entry: '{os.Id ?? "unknown"}'.");
             }
 
             foreach (var image in os.Images)
