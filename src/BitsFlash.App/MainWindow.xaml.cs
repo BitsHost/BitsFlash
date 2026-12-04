@@ -56,6 +56,8 @@ public partial class MainWindow : Window
         try
         {
             Log($"Session log: {_sessionLog.SessionLogPath}");
+            Log($"Write engine: {WindowsRawImageWriter.EngineId}");
+            _sessionLog.Info($"Write engine: {WindowsRawImageWriter.EngineId}");
             await LoadCatalogAsync();
             await RefreshDrivesAsync();
 
@@ -298,9 +300,12 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Log($"USB write failed: {ex.Message}");
-            _sessionLog.Error($"USB write failed: {ex.Message}");
-            MessageBox.Show(this, ex.Message, "Write failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            var detail = ex is System.ComponentModel.Win32Exception win32
+                ? $"{ex.Message} (Win32 {win32.NativeErrorCode})"
+                : ex.Message;
+            Log($"USB write failed: {detail}");
+            _sessionLog.Error($"USB write failed: {detail}");
+            MessageBox.Show(this, detail, "Write failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {

@@ -17,8 +17,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Fixed
 - Catalog refresh JSON deserialize error (`images` must be arrays, not objects).
 - Fedora catalog generation now tracks the latest Workstation release dynamically.
-- After raw ISO write, wipe the trailing 2 MiB (leftover backup GPT) and refresh disk properties so UEFI does not skip a previously partitioned stick.
-- Pad the final physical-drive write to 4 KiB so non-aligned ISO tails cannot fail silently on `\\.\PhysicalDriveN`.
+- Early canary verify after first 8 MiB + lock `HarddiskNPartitionM`; clear errors when USB reports impossible write speed (often fake-capacity sticks: Arch fits, Fedora does not).
 
 ## [0.2.0-beta] - 2026-06-30
 

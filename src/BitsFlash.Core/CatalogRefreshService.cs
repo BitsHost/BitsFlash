@@ -23,15 +23,21 @@ public sealed class CatalogRefreshService
         string remoteCatalogUrl,
         CancellationToken cancellationToken = default)
     {
-        var bundledCatalog = await LoadFromFileAsync(bundledCatalogPath, cancellationToken);
-        var bestCatalog = bundledCatalog;
+        IsoCatalog? bestCatalog = null;
         var source = CatalogSource.Bundled;
-        var message = "Loaded bundled catalog.";
+        var message = "No local catalog loaded yet.";
+
+        if (File.Exists(bundledCatalogPath))
+        {
+            bestCatalog = await LoadFromFileAsync(bundledCatalogPath, cancellationToken);
+            source = CatalogSource.Bundled;
+            message = "Loaded bundled catalog.";
+        }
 
         if (File.Exists(cacheCatalogPath))
         {
             var cachedCatalog = await LoadFromFileAsync(cacheCatalogPath, cancellationToken);
-            if (CountImages(cachedCatalog) >= CountImages(bestCatalog))
+            if (bestCatalog is null || CountImages(cachedCatalog) >= CountImages(bestCatalog))
             {
                 bestCatalog = cachedCatalog;
                 source = CatalogSource.Cache;
@@ -64,6 +70,12 @@ public sealed class CatalogRefreshService
             }
 
             message = $"{message} Remote refresh skipped: {detail}";
+        }
+
+        if (bestCatalog is null)
+        {
+            throw new FileNotFoundException(
+                $"No catalog available (bundled missing, cache missing, remote failed). Expected bundled file: {bundledCatalogPath}");
         }
 
         return new CatalogRefreshResult(bestCatalog, source, message);
