@@ -12,7 +12,7 @@
     <ProjectReference Include="..\BitsFlash.Windows\BitsFlash.Windows.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="..\..\catalog\os-catalog.json" Link="catalog\os-catalog.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\catalog\os-catalog.json" Link="catalog\os-catalog.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Resource Include="..\..\assets\BitsFlash.ico" Link="assets\BitsFlash.ico" />
   </ItemGroup>
 </Project>

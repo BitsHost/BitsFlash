@@ -20,7 +20,7 @@ $zipPath = "$publishDir.zip"
 # Remove experimental test folders from earlier debug cycles.
 $junkNames = @(
     "BitsFlash-BETA", "BitsFlash-BETA2", "BitsFlash-GO", "BitsFlash-RUN-ME",
-    "BitsFlash-USE-THIS", "BitsFlash-USE-THIS-2", "_publish_tmp",
+    "BitsFlash-USE-THIS", "BitsFlash-USE-THIS-2", "BitsFlash-CANARY", "_publish_tmp",
     "BitsFlash-portable-win-x64-cache-fix", "BitsFlash-portable-win-x64-handle-fix",
     "BitsFlash-portable-win-x64-next", "BitsFlash-portable-win-x64-ui-refresh"
 )
@@ -61,8 +61,8 @@ Copy-Item $publishDir $latestDir -Recurse -Force
 Set-Content -Path (Join-Path $latestDir "CITESTE-MA.txt") -Value @"
 Ruleaza BitsFlash.exe din ACEST folder ca Administrator.
 La pornire in log trebuie sa apara:
-  Write engine: raw-arch-canary-20261204
-Daca vezi raw-arch-success-e89a765, rulezi un build vechi — inchide tot BitsFlash si redeschide din acest folder.
+  Write engine: raw-hardened-20261204
+Daca vezi un alt Write engine, rulezi un build vechi — inchide tot BitsFlash si redeschide din acest folder.
 "@
 
 if (Test-Path $zipPath) {

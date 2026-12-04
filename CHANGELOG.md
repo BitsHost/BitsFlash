@@ -14,10 +14,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Hardened catalog generator so PowerShell no longer collapses image arrays into objects.
 - Remote catalog refresh now prefers a successful GitHub fetch and cache-busts raw URLs.
 
+### Changed
+- USB writer engine `raw-hardened-20261204`: unbuffered raw I/O, GUID volume locks, `IOCTL_DISK_GET_LENGTH_INFO`, partition-table clear, sector-aligned transfers, generic media-failure messages, background write so the UI stays responsive.
+- ISO downloads write to a `.part` file and rename only after completion.
+- Bundled `os-catalog.json` is copied on publish (`CopyToPublishDirectory`).
+
 ### Fixed
 - Catalog refresh JSON deserialize error (`images` must be arrays, not objects).
 - Fedora catalog generation now tracks the latest Workstation release dynamically.
-- Early canary verify after first 8 MiB + lock `HarddiskNPartitionM`; clear errors when USB reports impossible write speed (often fake-capacity sticks: Arch fits, Fedora does not).
+- Early canary verify after first 8 MiB + lock `HarddiskNPartitionM`; clear errors when USB reports impossible write speed (often fake-capacity / dead media).
+- Duplicate “Write engine” session-log line at startup.
 
 ## [0.2.0-beta] - 2026-06-30
 

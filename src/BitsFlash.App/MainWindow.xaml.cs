@@ -57,7 +57,6 @@ public partial class MainWindow : Window
         {
             Log($"Session log: {_sessionLog.SessionLogPath}");
             Log($"Write engine: {WindowsRawImageWriter.EngineId}");
-            _sessionLog.Info($"Write engine: {WindowsRawImageWriter.EngineId}");
             await LoadCatalogAsync();
             await RefreshDrivesAsync();
 

@@ -1,6 +1,5 @@
 ﻿using System.ComponentModel;
 using System.Diagnostics;
-using System.Management;
 using System.Runtime.InteropServices;
 using BitsFlash.Core;
 using Microsoft.Win32.SafeHandles;
@@ -8,33 +7,53 @@ using Microsoft.Win32.SafeHandles;
 namespace BitsFlash.Windows;
 
 /// <summary>
-/// Arch-proven write path + harddisk-partition lock + early canary verify.
-/// A ~3s "write" of a multi-GB ISO means the media is not accepting data (often fake-capacity USB).
+/// Hardened raw PhysicalDrive writer: unbuffered I/O, GUID volume locks,
+/// exact disk length, partition-table clear, early canary + full verify.
 /// </summary>
 public sealed class WindowsRawImageWriter : IImageWriter
 {
-    // readonly (not const) so App logs the linked Windows DLL id, not a stale inlined compile-time value.
-    public static readonly string EngineId = "raw-arch-canary-20261204";
+    public static readonly string EngineId = "raw-hardened-20261204";
 
-    private const uint GenericWrite = 0x40000000;
     private const uint GenericRead = 0x80000000;
+    private const uint GenericWrite = 0x40000000;
     private const uint FileShareRead = 0x00000001;
     private const uint FileShareWrite = 0x00000002;
     private const uint OpenExisting = 3;
+    private const uint FileFlagNoBuffering = 0x20000000;
     private const uint FileFlagWriteThrough = 0x80000000;
+    private const uint FileFlagsUnbuffered = FileFlagNoBuffering | FileFlagWriteThrough;
+
     private const uint FsctlLockVolume = 0x00090018;
     private const uint FsctlDismountVolume = 0x00090020;
+    private const uint FsctlAllowExtendedDasdIo = 0x00090083;
     private const uint IoctlDiskUpdateProperties = 0x00070140;
+    private const uint IoctlDiskGetLengthInfo = 0x0007405C;
+    private const uint IoctlDiskDeleteDriveLayout = 0x0007C100;
+    private const uint IoctlVolumeGetVolumeDiskExtents = 0x00560000;
 
     private const int SectorAlign = 4096;
+    private const int TransferSize = 1024 * 1024;
     private const int TrailingWipeBytes = 2 * 1024 * 1024;
     private const int CanaryBytes = 8 * 1024 * 1024;
+    private const uint VolumeNameBufferChars = 260; // MAX_PATH; GUID volume names fit with margin
 
-    public async Task WriteImageAsync(
+    public Task WriteImageAsync(
         string imagePath,
         UsbDriveInfo targetDrive,
         IProgress<double>? progress = null,
         CancellationToken cancellationToken = default)
+    {
+        // Keep WPF responsive; Progress<T> captured on the UI thread still marshals reports.
+        return Task.Run(
+            () => WriteImageCore(imagePath, targetDrive, progress, cancellationToken),
+            cancellationToken);
+    }
+
+    private static void WriteImageCore(
+        string imagePath,
+        UsbDriveInfo targetDrive,
+        IProgress<double>? progress,
+        CancellationToken cancellationToken)
     {
         if (!targetDrive.IsRemovable)
         {
@@ -61,7 +80,7 @@ public sealed class WindowsRawImageWriter : IImageWriter
             FileShareRead | FileShareWrite,
             IntPtr.Zero,
             OpenExisting,
-            FileFlagWriteThrough,
+            FileFlagsUnbuffered,
             IntPtr.Zero);
 
         if (handle.IsInvalid)
@@ -69,82 +88,133 @@ public sealed class WindowsRawImageWriter : IImageWriter
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not open the target physical drive. Run BitsFlash as administrator.");
         }
 
-        using var device = new FileStream(handle, FileAccess.ReadWrite, bufferSize: 1024 * 1024, isAsync: false);
-        await using var source = File.OpenRead(imagePath);
+        var diskSizeBytes = GetDiskLength(handle);
+        if (imageInfo.Length > diskSizeBytes)
+        {
+            throw new InvalidOperationException(
+                $"The selected image ({imageInfo.Length} bytes) is larger than the drive's reported length ({diskSizeBytes} bytes).");
+        }
 
-        var buffer = new byte[1024 * 1024];
+        if (!DeviceIoControl(handle, IoctlDiskDeleteDriveLayout, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero))
+        {
+            var error = Marshal.GetLastWin32Error();
+            // Not supported / invalid on some devices — trailing wipe still clears backup GPT.
+            if (error is not (1 or 50 or 87))
+            {
+                throw new Win32Exception(error, "Could not clear the existing partition table on the target USB.");
+            }
+        }
+
+        using var source = File.OpenRead(imagePath);
+        var writeBuffer = AllocAligned(TransferSize);
+        var verifyImageBuffer = AllocAligned(TransferSize);
+        var verifyDeviceBuffer = AllocAligned(TransferSize);
+
+        try
+        {
+            var totalWritten = WriteImageBytes(
+                handle,
+                source,
+                imageInfo.Length,
+                writeBuffer,
+                verifyImageBuffer,
+                verifyDeviceBuffer,
+                progress,
+                cancellationToken);
+
+            try
+            {
+                WipeTrailingRegion(handle, diskSizeBytes, imageInfo.Length, writeBuffer);
+                FlushFileBuffers(handle);
+            }
+            catch (Exception ex) when (ex is IOException or Win32Exception)
+            {
+                throw new InvalidOperationException(
+                    $"Image was written but trailing GPT wipe failed ({ex.Message}). " +
+                    "The USB may be failing or reporting a false capacity. Try another stick.",
+                    ex);
+            }
+
+            progress?.Report(0.5);
+
+            source.Position = 0;
+            SeekAbsolute(handle, 0);
+            VerifyStream(handle, source, imageInfo.Length, verifyImageBuffer, verifyDeviceBuffer, progress, cancellationToken);
+
+            UpdateDiskProperties(handle);
+            progress?.Report(1.0);
+
+            var mbPerSec = totalWritten / Math.Max(1.0, stopwatch.Elapsed.TotalSeconds) / (1024 * 1024);
+            if (mbPerSec > 250 && imageInfo.Length > 512L * 1024 * 1024)
+            {
+                throw new InvalidOperationException(
+                    $"USB write reported {mbPerSec:0} MB/s for a {imageInfo.Length / (1024 * 1024)} MB image — too fast to be real media. " +
+                    "This stick is likely fake-capacity or not accepting writes. Test with H2testw/F3 or use another USB.");
+            }
+        }
+        finally
+        {
+            FreeAligned(writeBuffer);
+            FreeAligned(verifyImageBuffer);
+            FreeAligned(verifyDeviceBuffer);
+        }
+    }
+
+    private static long WriteImageBytes(
+        SafeFileHandle handle,
+        FileStream source,
+        long imageLength,
+        IntPtr writeBuffer,
+        IntPtr verifyImageBuffer,
+        IntPtr verifyDeviceBuffer,
+        IProgress<double>? progress,
+        CancellationToken cancellationToken)
+    {
         var totalWritten = 0L;
         var canaryDone = false;
-        int read;
+        var filled = 0;
+        var managed = CreateSpan(writeBuffer, TransferSize);
 
-        while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+        while (totalWritten + filled < imageLength)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var atEnd = source.Position >= source.Length;
-            WritePayload(device, buffer, read, padToSector: atEnd);
-            totalWritten += read;
-            progress?.Report((double)totalWritten / imageInfo.Length * 0.45);
+
+            var space = TransferSize - filled;
+            var toRead = (int)Math.Min(space, imageLength - totalWritten - filled);
+            var slice = managed.Slice(filled, toRead);
+            source.ReadExactly(slice);
+            filled += toRead;
+
+            if (filled < TransferSize && totalWritten + filled < imageLength)
+            {
+                continue;
+            }
+
+            var imageBytesInChunk = filled;
+            var writeSize = AlignUp(filled, SectorAlign);
+            if (writeSize > filled)
+            {
+                managed.Slice(filled, writeSize - filled).Clear();
+            }
+
+            WriteExact(handle, writeBuffer, writeSize);
+            totalWritten += imageBytesInChunk;
+            filled = 0;
+            progress?.Report((double)totalWritten / imageLength * 0.45);
 
             if (!canaryDone && totalWritten >= CanaryBytes)
             {
-                device.Flush(flushToDisk: true);
                 FlushFileBuffers(handle);
-                await VerifyPrefixAsync(source, device, CanaryBytes, cancellationToken);
+                VerifyPrefix(handle, source, CanaryBytes, verifyImageBuffer, verifyDeviceBuffer, cancellationToken);
                 canaryDone = true;
             }
         }
 
-        device.Flush(flushToDisk: true);
         FlushFileBuffers(handle);
-
-        try
-        {
-            WipeTrailingRegion(device, targetDrive.SizeBytes, imageInfo.Length);
-            device.Flush(flushToDisk: true);
-            FlushFileBuffers(handle);
-        }
-        catch (Exception ex) when (ex is IOException or Win32Exception)
-        {
-            throw new InvalidOperationException(
-                $"Image was written but trailing GPT wipe failed ({ex.Message}). " +
-                "The USB may be failing or reporting a false capacity. Try another stick.",
-                ex);
-        }
-
-        progress?.Report(0.5);
-
-        // Full verify while write handle + volume locks are still held.
-        source.Position = 0;
-        device.Position = 0;
-        await VerifyStreamAsync(source, device, imageInfo.Length, progress, cancellationToken);
-
-        UpdateDiskProperties(handle);
-        progress?.Report(1.0);
-
-        var mbPerSec = totalWritten / Math.Max(1.0, stopwatch.Elapsed.TotalSeconds) / (1024 * 1024);
-        if (mbPerSec > 250 && imageInfo.Length > 512L * 1024 * 1024)
-        {
-            throw new InvalidOperationException(
-                $"USB write reported {mbPerSec:0} MB/s for a {imageInfo.Length / (1024 * 1024)} MB image — too fast to be real media. " +
-                "This stick is likely fake-capacity or not accepting writes. Test with H2testw/F3 or use another USB.");
-        }
+        return totalWritten;
     }
 
-    private static void WritePayload(FileStream target, byte[] buffer, int count, bool padToSector)
-    {
-        if (!padToSector || count % SectorAlign == 0)
-        {
-            target.Write(buffer, 0, count);
-            return;
-        }
-
-        var aligned = AlignUp(count, SectorAlign);
-        var padded = new byte[aligned];
-        Buffer.BlockCopy(buffer, 0, padded, 0, count);
-        target.Write(padded, 0, aligned);
-    }
-
-    private static void WipeTrailingRegion(FileStream target, long diskSizeBytes, long imageLength)
+    private static void WipeTrailingRegion(SafeFileHandle handle, long diskSizeBytes, long imageLength, IntPtr buffer)
     {
         if (diskSizeBytes <= imageLength)
         {
@@ -163,118 +233,199 @@ public sealed class WindowsRawImageWriter : IImageWriter
             return;
         }
 
-        var zeros = new byte[SectorAlign];
-        target.Position = wipeStart;
-        while (target.Position + SectorAlign <= diskSizeBytes)
+        CreateSpan(buffer, TransferSize).Clear();
+        SeekAbsolute(handle, wipeStart);
+        var position = wipeStart;
+        while (position < diskSizeBytes)
         {
-            target.Write(zeros, 0, zeros.Length);
+            var remaining = diskSizeBytes - position;
+            var chunk = (int)Math.Min(TransferSize, AlignDown(remaining, SectorAlign));
+            if (chunk < SectorAlign)
+            {
+                break;
+            }
+
+            WriteExact(handle, buffer, chunk);
+            position += chunk;
         }
     }
 
-    private static async Task VerifyPrefixAsync(
+    private static void VerifyPrefix(
+        SafeFileHandle handle,
         FileStream image,
-        FileStream device,
         long prefixLength,
+        IntPtr imageBuffer,
+        IntPtr deviceBuffer,
         CancellationToken cancellationToken)
     {
         var imagePos = image.Position;
-        var devicePos = device.Position;
+        var devicePos = GetFilePointer(handle);
 
         image.Position = 0;
-        device.Position = 0;
+        SeekAbsolute(handle, 0);
 
         try
         {
-            var imageBuffer = new byte[1024 * 1024];
-            var deviceBuffer = new byte[1024 * 1024];
-            var verified = 0L;
-
-            while (verified < prefixLength)
-            {
-                var toRead = (int)Math.Min(imageBuffer.Length, prefixLength - verified);
-                var expected = await image.ReadAsync(imageBuffer.AsMemory(0, toRead), cancellationToken);
-                var actual = device.Read(deviceBuffer, 0, expected);
-                if (expected != actual || expected == 0 ||
-                    !imageBuffer.AsSpan(0, expected).SequenceEqual(deviceBuffer.AsSpan(0, actual)))
-                {
-                    throw new InvalidDataException(
-                        $"Early write canary failed at offset {verified}. " +
-                        "The USB is not storing data (common with fake-capacity sticks). " +
-                        "Arch (~1.3 GB) may still work on this stick; Fedora (~2.9 GB) often will not. Try another USB or run H2testw.");
-                }
-
-                verified += expected;
-            }
+            CompareStreams(
+                handle,
+                image,
+                prefixLength,
+                imageBuffer,
+                deviceBuffer,
+                progress: null,
+                baseProgress: 0,
+                progressSpan: 0,
+                cancellationToken,
+                earlyCanary: true);
         }
         finally
         {
             image.Position = imagePos;
-            device.Position = devicePos;
+            SeekAbsolute(handle, devicePos);
         }
     }
 
-    private static async Task VerifyStreamAsync(
+    private static void VerifyStream(
+        SafeFileHandle handle,
         FileStream image,
-        FileStream device,
         long imageLength,
+        IntPtr imageBuffer,
+        IntPtr deviceBuffer,
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
-        var imageBuffer = new byte[1024 * 1024];
-        var deviceBuffer = new byte[1024 * 1024];
-        var totalVerified = 0L;
+        CompareStreams(
+            handle,
+            image,
+            imageLength,
+            imageBuffer,
+            deviceBuffer,
+            progress,
+            baseProgress: 0.5,
+            progressSpan: 0.5,
+            cancellationToken,
+            earlyCanary: false);
+    }
 
-        while (totalVerified < imageLength)
+    private static void CompareStreams(
+        SafeFileHandle handle,
+        FileStream image,
+        long length,
+        IntPtr imageBuffer,
+        IntPtr deviceBuffer,
+        IProgress<double>? progress,
+        double baseProgress,
+        double progressSpan,
+        CancellationToken cancellationToken,
+        bool earlyCanary)
+    {
+        var imageSpan = CreateSpan(imageBuffer, TransferSize);
+        var deviceSpan = CreateSpan(deviceBuffer, TransferSize);
+        var verified = 0L;
+
+        while (verified < length)
         {
-            var toRead = (int)Math.Min(imageBuffer.Length, imageLength - totalVerified);
-            var expectedRead = await image.ReadAsync(imageBuffer.AsMemory(0, toRead), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            var actualRead = device.Read(deviceBuffer, 0, expectedRead);
 
-            if (expectedRead != actualRead)
+            var remaining = length - verified;
+            var logicalRead = (int)Math.Min(TransferSize, remaining);
+            var deviceRead = AlignUp(logicalRead, SectorAlign);
+
+            try
             {
-                throw new InvalidDataException("Post-write verification failed because the target drive returned a different byte count.");
+                image.ReadExactly(imageSpan[..logicalRead]);
+            }
+            catch (EndOfStreamException ex)
+            {
+                var label = earlyCanary ? "Early write canary" : "Post-write verification";
+                throw new EndOfStreamException(
+                    $"{label} failed at offset {verified}: image stream ended before {logicalRead} bytes were read.",
+                    ex);
             }
 
-            if (expectedRead == 0)
-            {
-                throw new EndOfStreamException("Post-write verification failed because the image ended unexpectedly.");
-            }
+            ReadExact(handle, deviceBuffer, deviceRead);
 
-            if (!imageBuffer.AsSpan(0, expectedRead).SequenceEqual(deviceBuffer.AsSpan(0, actualRead)))
+            if (!imageSpan[..logicalRead].SequenceEqual(deviceSpan[..logicalRead]))
             {
+                var mismatch = FindFirstMismatch(imageSpan[..logicalRead], deviceSpan[..logicalRead]);
+                var label = earlyCanary ? "Early write canary" : "Post-write verification";
                 throw new InvalidDataException(
-                    $"Post-write verification failed at byte offset {totalVerified}. " +
-                    "If this happens only for larger ISOs (Fedora) while smaller ones (Arch) work, the USB is likely fake-capacity.");
+                    $"{label} failed at byte offset {verified + mismatch}. " +
+                    "The USB did not retain the written data (fake-capacity, failing media, or write not reaching the device). " +
+                    "Try another USB stick or test this one with H2testw/F3.");
             }
 
-            totalVerified += expectedRead;
-            progress?.Report(0.5 + ((double)totalVerified / imageLength * 0.5));
+            verified += logicalRead;
+            if (progressSpan > 0)
+            {
+                progress?.Report(baseProgress + ((double)verified / length * progressSpan));
+            }
         }
     }
 
-    private static void UpdateDiskProperties(SafeFileHandle handle) =>
-        DeviceIoControl(handle, IoctlDiskUpdateProperties, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero);
+    private static int FindFirstMismatch(ReadOnlySpan<byte> expected, ReadOnlySpan<byte> actual)
+    {
+        var n = Math.Min(expected.Length, actual.Length);
+        for (var i = 0; i < n; i++)
+        {
+            if (expected[i] != actual[i])
+            {
+                return i;
+            }
+        }
+
+        return n;
+    }
 
     private static VolumeLockCollection LockAndDismountVolumes(UsbDriveInfo targetDrive)
     {
         var handles = new List<SafeFileHandle>();
-        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var requiredPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var optionalPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var failures = new List<string>();
 
-        foreach (var driveLetter in GetDriveLetters(targetDrive))
+        // Prefer GUID volumes so multi-partition Linux sticks are locked without
+        // double-counting the same volume as both \\.\X: and \\?\Volume{guid}.
+        foreach (var volumePath in GetVolumePathsForDisk(targetDrive.PhysicalDriveNumber))
         {
-            paths.Add($@"\\.\{driveLetter}:");
+            requiredPaths.Add(volumePath);
         }
 
-        foreach (var partitionPath in GetHarddiskPartitionPaths(targetDrive.PhysicalDriveNumber))
+        if (requiredPaths.Count == 0)
         {
-            paths.Add(partitionPath);
+            foreach (var driveLetter in GetDriveLetters(targetDrive))
+            {
+                requiredPaths.Add($@"\\.\{driveLetter}:");
+            }
+        }
+        else
+        {
+            foreach (var driveLetter in GetDriveLetters(targetDrive))
+            {
+                optionalPaths.Add($@"\\.\{driveLetter}:");
+            }
+        }
+
+        foreach (var partitionPath in EnumerateOpenablePartitionPaths(targetDrive.PhysicalDriveNumber))
+        {
+            optionalPaths.Add(partitionPath);
+        }
+
+        var allPaths = new HashSet<string>(requiredPaths, StringComparer.OrdinalIgnoreCase);
+        foreach (var path in optionalPaths)
+        {
+            allPaths.Add(path);
         }
 
         try
         {
-            foreach (var path in paths)
+            var requiredOpened = 0;
+            var requiredLocked = 0;
+            var requiredLockFailures = new List<string>();
+
+            foreach (var path in allPaths)
             {
+                var isRequired = requiredPaths.Contains(path);
                 var handle = CreateFile(
                     path,
                     GenericRead | GenericWrite,
@@ -286,17 +437,58 @@ public sealed class WindowsRawImageWriter : IImageWriter
 
                 if (handle.IsInvalid)
                 {
+                    var error = Marshal.GetLastWin32Error();
+                    if (isRequired && error is not (2 or 3))
+                    {
+                        failures.Add($"{path}: open failed (Win32 {error})");
+                    }
+
                     continue;
                 }
 
+                if (isRequired)
+                {
+                    requiredOpened++;
+                }
+
+                DeviceIoControl(handle, FsctlAllowExtendedDasdIo, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero);
+
                 if (!DeviceIoControl(handle, FsctlLockVolume, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero))
                 {
+                    var error = Marshal.GetLastWin32Error();
+                    if (isRequired)
+                    {
+                        requiredLockFailures.Add($"{path}: lock failed (Win32 {error})");
+                        failures.Add($"{path}: lock failed (Win32 {error})");
+                    }
+
                     handle.Dispose();
                     continue;
                 }
 
                 DeviceIoControl(handle, FsctlDismountVolume, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero);
                 handles.Add(handle);
+                if (isRequired)
+                {
+                    requiredLocked++;
+                }
+            }
+
+            // Every required volume that opened must lock (covers multi-partition re-flash).
+            if (requiredLockFailures.Count > 0 || (requiredOpened > 0 && requiredLocked < requiredOpened))
+            {
+                throw new InvalidOperationException(
+                    "Could not lock all mounted volumes on the target USB before writing. " +
+                    "Close Explorer windows / other apps using the stick, then retry as Administrator. " +
+                    (failures.Count > 0 ? "Details: " + string.Join("; ", failures) : string.Empty));
+            }
+
+            if (requiredPaths.Count > 0 && requiredLocked == 0)
+            {
+                throw new InvalidOperationException(
+                    "Could not lock any mounted volume on the target USB before writing. " +
+                    "Close Explorer windows / other apps using the stick, then retry as Administrator. " +
+                    (failures.Count > 0 ? "Details: " + string.Join("; ", failures) : string.Empty));
             }
         }
         catch
@@ -329,23 +521,214 @@ public sealed class WindowsRawImageWriter : IImageWriter
         }
     }
 
-    private static IEnumerable<string> GetHarddiskPartitionPaths(int physicalDriveNumber)
+    private static IEnumerable<string> EnumerateOpenablePartitionPaths(int physicalDriveNumber)
     {
-        using var searcher = new ManagementObjectSearcher(
-            $@"ASSOCIATORS OF {{Win32_DiskDrive.DeviceID='\\.\PHYSICALDRIVE{physicalDriveNumber}'}} WHERE AssocClass = Win32_DiskDriveToDiskPartition");
-
-        foreach (ManagementObject partition in searcher.Get().Cast<ManagementObject>())
+        for (var partitionNumber = 1; partitionNumber <= 16; partitionNumber++)
         {
-            var index = partition["Index"];
-            if (index is null)
-            {
-                continue;
-            }
+            var path = $@"\\.\Harddisk{physicalDriveNumber}Partition{partitionNumber}";
+            using var handle = CreateFile(
+                path,
+                GenericRead,
+                FileShareRead | FileShareWrite,
+                IntPtr.Zero,
+                OpenExisting,
+                0,
+                IntPtr.Zero);
 
-            var partitionNumber = Convert.ToInt32(index) + 1;
-            yield return $@"\\.\Harddisk{physicalDriveNumber}Partition{partitionNumber}";
+            if (!handle.IsInvalid)
+            {
+                yield return path;
+            }
         }
     }
+
+    private static IEnumerable<string> GetVolumePathsForDisk(int physicalDriveNumber)
+    {
+        var buffer = new char[VolumeNameBufferChars];
+        var find = FindFirstVolume(buffer, VolumeNameBufferChars);
+        if (find == InvalidHandleValue)
+        {
+            yield break;
+        }
+
+        try
+        {
+            do
+            {
+                var name = ReadNullTerminated(buffer);
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    continue;
+                }
+
+                var openPath = name.TrimEnd('\\');
+                if (!VolumeBelongsToDisk(openPath, physicalDriveNumber))
+                {
+                    continue;
+                }
+
+                yield return openPath;
+            }
+            while (FindNextVolume(find, buffer, VolumeNameBufferChars));
+        }
+        finally
+        {
+            FindVolumeClose(find);
+        }
+    }
+
+    private static string ReadNullTerminated(char[] buffer)
+    {
+        var nullIdx = Array.IndexOf(buffer, '\0');
+        return nullIdx >= 0 ? new string(buffer, 0, nullIdx) : new string(buffer);
+    }
+
+    private static bool VolumeBelongsToDisk(string volumePath, int physicalDriveNumber)
+    {
+        using var handle = CreateFile(
+            volumePath,
+            0,
+            FileShareRead | FileShareWrite,
+            IntPtr.Zero,
+            OpenExisting,
+            0,
+            IntPtr.Zero);
+
+        if (handle.IsInvalid)
+        {
+            return false;
+        }
+
+        const int maxExtents = 8;
+        var size = 8 + (Marshal.SizeOf<DiskExtent>() * maxExtents);
+        var ptr = Marshal.AllocHGlobal(size);
+        try
+        {
+            if (!DeviceIoControl(handle, IoctlVolumeGetVolumeDiskExtents, IntPtr.Zero, 0, ptr, (uint)size, out _, IntPtr.Zero))
+            {
+                return false;
+            }
+
+            var count = Math.Min(Marshal.ReadInt32(ptr), maxExtents);
+            var extentPtr = IntPtr.Add(ptr, 8);
+            for (var i = 0; i < count; i++)
+            {
+                var extent = Marshal.PtrToStructure<DiskExtent>(IntPtr.Add(extentPtr, i * Marshal.SizeOf<DiskExtent>()));
+                if (extent.DiskNumber == physicalDriveNumber)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(ptr);
+        }
+    }
+
+    private static long GetDiskLength(SafeFileHandle handle)
+    {
+        var size = Marshal.SizeOf<GetLengthInformation>();
+        var ptr = Marshal.AllocHGlobal(size);
+        try
+        {
+            if (!DeviceIoControl(handle, IoctlDiskGetLengthInfo, IntPtr.Zero, 0, ptr, (uint)size, out _, IntPtr.Zero))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not query the target disk length.");
+            }
+
+            return Marshal.PtrToStructure<GetLengthInformation>(ptr).Length;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(ptr);
+        }
+    }
+
+    private static IntPtr AllocAligned(int size)
+    {
+        unsafe
+        {
+            return (IntPtr)NativeMemory.AlignedAlloc((nuint)size, (nuint)SectorAlign);
+        }
+    }
+
+    private static void FreeAligned(IntPtr buffer)
+    {
+        unsafe
+        {
+            NativeMemory.AlignedFree((void*)buffer);
+        }
+    }
+
+    private static Span<byte> CreateSpan(IntPtr buffer, int length)
+    {
+        unsafe
+        {
+            return new Span<byte>((void*)buffer, length);
+        }
+    }
+
+    private static void WriteExact(SafeFileHandle handle, IntPtr buffer, int count)
+    {
+        var offset = 0;
+        while (offset < count)
+        {
+            if (!WriteFile(handle, IntPtr.Add(buffer, offset), count - offset, out var written, IntPtr.Zero))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error(), $"Raw disk write failed at transfer offset {offset}.");
+            }
+
+            if (written <= 0)
+            {
+                throw new IOException($"Raw disk write returned {written} bytes.");
+            }
+
+            offset += written;
+        }
+    }
+
+    private static void ReadExact(SafeFileHandle handle, IntPtr buffer, int count)
+    {
+        var offset = 0;
+        while (offset < count)
+        {
+            if (!ReadFile(handle, IntPtr.Add(buffer, offset), count - offset, out var read, IntPtr.Zero))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error(), $"Raw disk read failed at transfer offset {offset}.");
+            }
+
+            if (read <= 0)
+            {
+                throw new IOException($"Raw disk read returned {read} bytes.");
+            }
+
+            offset += read;
+        }
+    }
+
+    private static void SeekAbsolute(SafeFileHandle handle, long position)
+    {
+        if (!SetFilePointerEx(handle, position, out _, 0))
+        {
+            throw new Win32Exception(Marshal.GetLastWin32Error(), $"Could not seek to offset {position} on the target disk.");
+        }
+    }
+
+    private static long GetFilePointer(SafeFileHandle handle)
+    {
+        if (!SetFilePointerEx(handle, 0, out var current, 1))
+        {
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not read the current disk file pointer.");
+        }
+
+        return current;
+    }
+
+    private static void UpdateDiskProperties(SafeFileHandle handle) =>
+        DeviceIoControl(handle, IoctlDiskUpdateProperties, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero);
 
     private static long AlignUp(long value, int alignment) => (value + alignment - 1) / alignment * alignment;
 
@@ -367,6 +750,23 @@ public sealed class WindowsRawImageWriter : IImageWriter
             }
         }
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GetLengthInformation
+    {
+        public long Length;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DiskExtent
+    {
+        public int DiskNumber;
+        private readonly int _padding;
+        public long StartingOffset;
+        public long ExtentLength;
+    }
+
+    private static readonly IntPtr InvalidHandleValue = new(-1);
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     private static extern SafeFileHandle CreateFile(
@@ -391,4 +791,36 @@ public sealed class WindowsRawImageWriter : IImageWriter
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool FlushFileBuffers(SafeFileHandle hFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool WriteFile(
+        SafeFileHandle hFile,
+        IntPtr lpBuffer,
+        int nNumberOfBytesToWrite,
+        out int lpNumberOfBytesWritten,
+        IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool ReadFile(
+        SafeFileHandle hFile,
+        IntPtr lpBuffer,
+        int nNumberOfBytesToRead,
+        out int lpNumberOfBytesRead,
+        IntPtr lpOverlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetFilePointerEx(
+        SafeFileHandle hFile,
+        long liDistanceToMove,
+        out long lpNewFilePointer,
+        uint dwMoveMethod);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "FindFirstVolumeW")]
+    private static extern IntPtr FindFirstVolume(char[] lpszVolumeName, uint cchBufferLength);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "FindNextVolumeW")]
+    private static extern bool FindNextVolume(IntPtr hFindVolume, char[] lpszVolumeName, uint cchBufferLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool FindVolumeClose(IntPtr hFindVolume);
 }
