@@ -8,6 +8,7 @@ obj/
 artifacts/*
 !artifacts/README.md
 downloads/
+vault/
 *.iso
 *.img
 *.log

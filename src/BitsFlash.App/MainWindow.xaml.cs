@@ -56,6 +56,8 @@ public partial class MainWindow : Window
         try
         {
             Log($"Session log: {_sessionLog.SessionLogPath}");
+            Log($"Write engine: {WindowsRawImageWriter.EngineId}");
+            _sessionLog.Info($"Write engine: {WindowsRawImageWriter.EngineId}");
             await LoadCatalogAsync();
             await RefreshDrivesAsync();
 
@@ -285,12 +287,25 @@ public partial class MainWindow : Window
                 ["image"] = _selectedImage.Name,
                 ["target"] = drive.DevicePath
             });
+
+            MessageBox.Show(
+                this,
+                "Write verified successfully.\n\n" +
+                "Windows Explorer often will not show files on hybrid Linux ISOs (especially Arch). " +
+                "That does not mean the stick is empty — check Disk Management, then boot in UEFI mode.\n\n" +
+                "Unplug and replug the USB before testing boot.",
+                "BitsFlash",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            Log($"USB write failed: {ex.Message}");
-            _sessionLog.Error($"USB write failed: {ex.Message}");
-            MessageBox.Show(this, ex.Message, "Write failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            var detail = ex is System.ComponentModel.Win32Exception win32
+                ? $"{ex.Message} (Win32 {win32.NativeErrorCode})"
+                : ex.Message;
+            Log($"USB write failed: {detail}");
+            _sessionLog.Error($"USB write failed: {detail}");
+            MessageBox.Show(this, detail, "Write failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {

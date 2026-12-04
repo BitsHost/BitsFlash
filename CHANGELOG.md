@@ -17,6 +17,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Fixed
 - Catalog refresh JSON deserialize error (`images` must be arrays, not objects).
 - Fedora catalog generation now tracks the latest Workstation release dynamically.
+- Early canary verify after first 8 MiB + lock `HarddiskNPartitionM`; clear errors when USB reports impossible write speed (often fake-capacity sticks: Arch fits, Fedora does not).
 
 ## [0.2.0-beta] - 2026-06-30
 
