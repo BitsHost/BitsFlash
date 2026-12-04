@@ -671,6 +671,21 @@ public sealed class WindowsRawImageWriter : IImageWriter
         }
     }
 
+    private static Win32Exception CreateRawIoException(int error, string message)
+    {
+        // ERROR_NOT_READY (21): common on budget USB 2.0 controllers plugged into USB 3.x ports.
+        if (error == 21)
+        {
+            return new Win32Exception(
+                error,
+                message +
+                " The device is not ready. Some older/budget USB sticks fail on USB 3.x ports — " +
+                "try a USB 2.0 port for both flashing and booting.");
+        }
+
+        return new Win32Exception(error, message);
+    }
+
     private static void WriteExact(SafeFileHandle handle, IntPtr buffer, int count)
     {
         var offset = 0;
@@ -678,7 +693,9 @@ public sealed class WindowsRawImageWriter : IImageWriter
         {
             if (!WriteFile(handle, IntPtr.Add(buffer, offset), count - offset, out var written, IntPtr.Zero))
             {
-                throw new Win32Exception(Marshal.GetLastWin32Error(), $"Raw disk write failed at transfer offset {offset}.");
+                throw CreateRawIoException(
+                    Marshal.GetLastWin32Error(),
+                    $"Raw disk write failed at transfer offset {offset}.");
             }
 
             if (written <= 0)
@@ -697,7 +714,9 @@ public sealed class WindowsRawImageWriter : IImageWriter
         {
             if (!ReadFile(handle, IntPtr.Add(buffer, offset), count - offset, out var read, IntPtr.Zero))
             {
-                throw new Win32Exception(Marshal.GetLastWin32Error(), $"Raw disk read failed at transfer offset {offset}.");
+                throw CreateRawIoException(
+                    Marshal.GetLastWin32Error(),
+                    $"Raw disk read failed at transfer offset {offset}.");
             }
 
             if (read <= 0)
