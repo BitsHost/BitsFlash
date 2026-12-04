@@ -186,11 +186,20 @@ New versions get into that catalog through the weekly automation / PR flow.
 ### Windows ISO support?
 Not yet. Linux hybrid ISOs first.
 
+### Write fails with `Win32 21` / “device is not ready”?
+Some older or budget USB sticks are unstable on **USB 3.x (xHCI)** ports — flash and boot can both fail even when the stick works on **USB 2.0**.
+
+Try:
+1. Plug the stick into a **USB 2.0** port (often black, not blue/Type-C)
+2. Run BitsFlash again as Administrator
+3. Boot the target PC from the same USB 2.0 port
+
+If it still fails on USB 2.0 with verify errors or impossible write speeds, replace the stick (or test it with H2testw/F3).
+
 ---
 
 ## Roadmap
 
-- First stable public release after testing
 - Release asset checksums
 - More distros / recovery images
 - UI polish and screenshots
